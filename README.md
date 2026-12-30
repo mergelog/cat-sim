@@ -4,7 +4,7 @@
 
 **▶ https://mergelog.github.io/cat-sim/**
 
-![港町の塀で日なたぼっこをする猫](docs/screenshot.png)
+![公園の集会所に集まった猫たち](docs/screenshot.jpg)
 
 ## 何ができるか
 
