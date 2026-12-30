@@ -29,9 +29,9 @@ float catShadow(vec3 w){vec4 c=uSMat0*vec4(w,1.);vec3 p=c.xyz/c.w;if(max(abs(p.x
  for(int i=0;i<4;i++){vec2 o=vec2(float(i&1),float(i>>1))*2.-1.;s+=step(p.z,unpackD(textureLod(uSM0,p.xy+o*.0009,0.)));}return s*.25;}`;
 // まぶた：眼球の中心を軸に、皮膚を球面に沿って滑らせて閉じる
 const LID = /* glsl */`
-uniform vec3 uEyeC,uEyeAx;uniform vec2 uLidA;
+uniform vec3 uEyeC,uEyeAx;uniform vec4 uLidA;
 vec3 rotA(vec3 v,vec3 a,float t){float c=cos(t),s=sin(t);return v*c+cross(a,v)*s+a*dot(a,v)*(1.-c);}
-void lid(inout vec3 p,inout vec3 n,inout vec3 c,float w){if(abs(w)<.004)return;float k=sign(position.x);vec3 C=vec3(uEyeC.x*k,uEyeC.yz),A=vec3(uEyeAx.x,uEyeAx.yz*k);float t=w>0.?uLidA.x*w:uLidA.y*w;p=C+rotA(p-C,A,t);n=rotA(n,A,t);c=rotA(c,A,t);}`;
+void lid(inout vec3 p,inout vec3 n,inout vec3 c,float w){if(abs(w)<.004)return;float k=sign(position.x);vec3 C=vec3(uEyeC.x*k,uEyeC.yz),A=vec3(uEyeAx.x,uEyeAx.yz*k);vec2 la=k>0.?uLidA.xy:uLidA.zw;float t=w>0.?la.x*w:la.y*w;p=C+rotA(p-C,A,t);n=rotA(n,A,t);c=rotA(c,A,t);}`;
 const SKIN = /* glsl */`
 #include <skinning_pars_vertex>
 mat4 skinM(){return skinWeight.x*getBoneMatrix(skinIndex.x)+skinWeight.y*getBoneMatrix(skinIndex.y)+skinWeight.z*getBoneMatrix(skinIndex.z)+skinWeight.w*getBoneMatrix(skinIndex.w);}`;
@@ -168,7 +168,7 @@ export const QUALITY = { shells: 22, a2c: true, strands: 34000 };
 
 export function makeMaterials(cat) {
   const eyeAx = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(a => new THREE.Vector3(...eyeFrame(1, cat.body)(a)));
-  const own = { uThin: { value: 1 }, uWetFur: { value: 0 }, uWhisk: { value: 0 }, uDil: { value: .45 }, uLid: { value: .8 }, uGlow: { value: 0 }, uLidA: { value: new THREE.Vector2() }, uEyeC: { value: new THREE.Vector3() }, uEyeAx: { value: new THREE.Vector3(1, 0, 0) },
+  const own = { uThin: { value: 1 }, uWetFur: { value: 0 }, uWhisk: { value: 0 }, uDil: { value: .45 }, uLid: { value: .8 }, uGlow: { value: 0 }, uLidA: { value: new THREE.Vector4() }, uEyeC: { value: new THREE.Vector3() }, uEyeAx: { value: new THREE.Vector3(1, 0, 0) },
     uIrisL: { value: new THREE.Color(cat.eyes[0]) }, uIrisR: { value: new THREE.Color(cat.eyes[1]) }, uEX: { value: eyeAx[0] }, uEY: { value: eyeAx[1] }, uEZ: { value: eyeAx[2] },
     uFur: { value: getFurTex() }, uDens: { value: 1 / (.00058 * 28 * (1 + Math.max(0, cat.body.fur - 7) * .035)) } };
   const u = { ...U, ...own }, D = QUALITY.a2c ? { A2C: 1 } : {};

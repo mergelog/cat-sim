@@ -1,5 +1,6 @@
 // 仕草の表。姿勢(posture)に、時間で変わる動きを重ねる
 import { mk } from './pose.js';
+import { MOVES, applyMove } from './moves.js';
 import { clamp, lerp, smooth, TAU } from './util.js';
 const sin = Math.sin, cos = Math.cos, PI = Math.PI;
 const win = (u, a, b, c = b, d = 1) => smooth(a, b, u) * (1 - smooth(c, d, u)); // 台形の窓
@@ -10,24 +11,28 @@ const pul = (t, f, k = 4) => Math.pow(sin(t * f * PI) ** 2, k);
 export const POST = {
   stand: mk({ tp: -.30, tc: -.03, tt: .24, tw: .16 }),
   proud: mk({ np: .1, hp: .05, tp: 1.35, tc: .02, tt: .25, tw: .08 }),
-  sit: mk({ hy: .32, cy: 1.02, pz: .046, sb: .60, np: .05, Bz: .140, Ba: -1.13, Bx: .022, Bk: .40, Fz: -.030, Fx: -.006, tp: -.7, ty: .9, tyc: .30, tc: 0, tw: .03 }),
-  sitTall: mk({ hy: .30, cy: 1.04, pz: .052, sb: .66, np: .3, hp: .05, Bz: .146, Ba: -1.13, Bx: .021, Bk: .34, Fz: -.030, Fx: -.012, tp: -.7, ty: -.9, tyc: -.33, tc: 0, tw: .02 }),
-  crouch: mk({ Bx: .018, hy: .50, cy: .56, sb: .42, np: -.25, Bz: .045, Ba: -.62, Bk: .3, Fz: .0, Fa: -.1, tp: -.5, tw: .05 }),
-  loaf: mk({ hy: .36, cy: .36, sb: .50, np: .88, pz: .012, Bz: .072, Ba: -1.15, Bk: .22, Bx: .010, Fz: 0, Fy: 0, Fa: .6, Fx: -.016, Fk: -.1, tp: -.9, ty: 1.0, tyc: .30, tc: 0, tw: 0, lid: .45 }),
-  sphinx: mk({ hy: .38, cy: .43, sb: .38, np: .50, Bz: .062, Ba: -1.13, Bk: .25, Bx: .012, Fz: .050, Fa: -.95, tp: -.8, ty: .3, tyc: .12, tc: 0, tw: .05 }),
-  side: mk({ hy: 0, cy: 0, roll: 1.42, sb: .30, nk: 1, np: .15, hp: -.35, hr: -.15, ny: 0, Fpl: 0, Bpl: 0, Fz: .035, Fy: .035, FRz: .065, FRy: .05, FLz: .02, Fa: .5, Fc: .25, Bz: .055, By: .02, BRz: .02, Ba: .35, Bc: .2, tp: -.1, ty: .1, tyc: .05, tc: -.02, tw: .03, lid: .55 }),
+  sit: mk({ hy: .32, cy: .95, pz: .058, sb: .95, np: .40, hp: 0, Fx: -.012, Fz: .002, Fa: -.04, Fk: .1, Bx: .019, Bz: .180, Ba: -1.27, Bk: .10, tp: -.7, ty: .9, tyc: .30, tc: 0, tw: .03 }),
+  sitTall: mk({ hy: .31, cy: 1.02, pz: .058, sb: .78, np: .52, hp: .05, Fx: -.013, Fz: -.012, Bx: .019, Bz: .165, Ba: -1.22, Bk: .15, tp: -.7, ty: -.9, tyc: -.33, tc: 0, tw: .02 }),
+  crouch: mk({ Bx: .018, hy: .50, cy: .56, sb: .42, np: -.25, Bz: .045, Ba: -.62, Bk: .3, Fz: .016, Fa: -.2, tp: -.5, tw: .05 }),
+  loaf: mk({ hy: .42, cy: .53, sb: .22, np: .42, pz: .004, Bz: .068, Ba: -1.08, Bk: .17, Bx: -.006, Fz: .004, Fy: .020, Fa: 2.7, Fx: -.012, Fk: 0, tp: -.9, ty: 1.0, tyc: .30, tc: 0, tw: 0, lid: .45 }),
+  sphinx: mk({ hy: .40, cy: .55, sb: .10, np: .50, pz: .011, Bz: .078, Ba: -1.10, Bk: .19, Bx: -.012, Fx: 0, Fz: .070, Fa: -.92, Fk: .15, tp: -.7, ty: .37, tyc: .15, tc: .02, tw: .05 }),
+  side: mk({ hy: 0, cy: 0, yaw: -.10, roll: 1.36, st: -.22, sb: .34, sy: .10, np: .10, ny: -.35, nr: .05, hp: -.12, hyw: .42, hr: -.42, nk: 1, Fpl: 0, Bpl: 0, FLx: .040, FLy: .046, FLz: .054, FLa: .6, FLk: .3, FRx: .006, FRy: .020, FRz: .074, FRa: .5, FRk: -.15, Fc: .25, BLx: -.004, BLy: .034, BLz: .044, BLa: -.5, BLk: .1, BRx: -.004, BRy: .022, BRz: .012, BRa: .1, BRk: -.2, Bc: .2, tp: -.25, ty: .1, tyc: .05, tc: -.01, tw: .03, lid: .55 }),
   curl: mk({ hy: 0, cy: 0, roll: 1.15, sb: 2.15, sy: .35, st: -.1, yaw: -.6, nk: 1, np: -1.0, ny: .2, hyw: .1, hp: -.75, hr: -.25, Fpl: 0, Bpl: 0, Fz: -.015, Fy: .045, Fa: .9, Fc: .3, Bz: .095, By: .035, Ba: .4, tp: -.2, ty: -.5, tyc: -.30, tc: -.02, tw: 0, lid: 1, breath: .62 }),
-  back: mk({ hy: 0, cy: 0, roll: 2.85, sb: .25, st: -.25, nk: 1, np: .1, hr: -.7, hp: -.1, hyw: .25, Fpl: 0, Bpl: 0, Fz: -.02, Fy: .055, Fa: 1.35, Fc: .35, Fx: .008, Bz: .055, By: .03, Bx: .03, Bk: .55, Ba: .5, tp: .1, tc: 0, tw: .15, lid: .4 }),
+  back: mk({ hy: 0, cy: 0, yaw: -.05, roll: 2.87, sb: .28, st: -.14, nk: 1, np: -1.11, ny: -.24, nr: -.17, hp: 1.29, hyw: .26, hr: -1.19, Fpl: 0, Bpl: 0, FLx: .044, FLy: .080, FLz: .048, FLa: 1.12, FLk: .05, FRx: .034, FRy: .077, FRz: .042, FRa: 1.04, FRk: .2, Fc: .35, BLx: .050, BLy: .072, BLz: .040, BLa: .1, BLk: .7, BRx: .054, BRy: .080, BRz: .048, BRa: 0, BRk: .4, tp: .14, tc: 0, ty: -.13, tyc: -.10, tw: .15, lid: .4 }),
+  melt: mk({ hy: 0, cy: 0, yaw: -.08, roll: 1.31, sb: .29, sy: .12, np: .07, ny: -.85, nr: .18, hp: .02, hyw: .76, hr: 0, nk: 1, Fpl: 0, Bpl: 0, FLx: .045, FLy: .044, FLz: .047, FLa: .45, FLk: .43, FRx: .007, FRy: .017, FRz: .067, FRa: .46, FRk: -.15, Fc: .25, BLx: -.014, BLy: .026, BLz: .036, BLa: -.75, BLk: .13, BRx: -.009, BRy: .024, BRz: .004, BRa: .1, BRk: -.22, Bc: .2, tp: -.23, tc: .01, ty: -.05, tyc: -.08, tw: .03, lid: .55 }),
+  half: mk({ hy: .22, cy: .43, yaw: -.24, roll: 1.05, sb: .12, sy: .40, st: -.84, np: -.08, nr: -.30, hp: -.12, hyw: .55, hr: .05, FLx: -.012, FLz: .076, FLa: -.92, FLk: .17, FRx: -.004, FRz: .088, FRa: -.92, FRk: .2, Bpl: 0, BLx: -.027, BLy: .040, BLz: .046, BLa: -.8, BLk: .07, BRx: .026, BRy: .023, BRz: .051, BRa: -1.0, tp: -.9, tc: -.10, ty: .8, tyc: .12, tw: .04, lid: .35 }),
+  sploot: mk({ hy: .18, cy: .485, sb: -.21, np: -1.0, hp: -.04, hyw: .20, pz: .014, Fx: -.012, Fz: .104, Fa: -.88, Fk: .15, BLx: 0, BLz: -.096, BLa: 1.12, BLk: .4, BRx: 0, BRz: -.084, BRa: 1.06, BRk: .2, tp: -.75, tc: .06, ty: .15, tyc: .06, tw: .03, lid: .6 }),
+  gomen: mk({ hy: .46, cy: .51, sb: .43, np: -1.5, hp: -1.10, pz: .035, Fx: -.004, Fz: .094, Fa: -1.0, Fk: .2, Bx: -.014, Bz: .120, Ba: -1.16, Bk: .3, tp: -.85, tc: .02, ty: -.67, tyc: -.28, tw: .02, lid: .7 }),
   halfroll: mk({ hy: 0, cy: 0, roll: 2.1, sb: .55, sy: .35, st: .1, nk: 1, np: .0, hr: -.5, hp: -.2, hyw: .3, Fpl: 0, Bpl: 0, Fz: .02, Fy: .055, Fa: .9, Fc: .3, Bz: .06, By: .02, Bk: .4, Ba: .4, tp: .1, tw: .25 }),
   flop: mk({ hy: .22, cy: .16, sb: -.1, np: -.6, hp: -.05, Bz: -.10, Ba: 1.35, By: .0, Bk: .2, Bpl: 1, Fz: .085, Fa: -1.0, Fk: .3, tp: -.1, tc: 0, tw: .03, lid: .8 }),
-  bow: mk({ hy: 1.08, cy: .46, sb: -.55, np: .25, hp: .15, Fz: .085, Fa: -.95, Fs: 1.4, Bz: -.015, tp: 1.15, tc: .06, tt: .2, tw: .04 }),
+  bow: mk({ hy: .94, cy: .50, sb: -.66, np: .75, hp: .22, pz: .012, Fx: -.008, Fz: .066, Fa: -.90, Fk: .15, Fs: 1.4, Bx: .005, Bz: .004, Ba: .10, Bk: -.2, tp: 1.1, tc: .09, tt: .2, tw: .04 }),
   lean: mk({ hy: .84, cy: 1.04, sb: -.35, np: .35, hp: .15, pz: .055, Fz: .045, Bz: -.055, Ba: .55, tp: .1, tw: .03 }),
   arch: mk({ hy: 1.14, cy: 1.10, sb: 1.55, np: -.55, hp: -.15, Bz: .045, Fz: -.035, tp: 1.2, tt: -.2, tw: .05 }),
   up: mk({ hy: .86, up: 1.25, sb: .1, pz: .035, np: .35, hp: .05, Bz: .055, Ba: -.10, Bx: .012, Fpl: 0, Fz: .035, Fy: .03, Fa: .5, Fc: .15, tp: -1.0, tw: .1 }),
-  meerkat: mk({ hy: .32, up: 1.22, sb: .35, pz: .07, np: .3, Bz: .146, Ba: -1.15, Bx: .012, Bk: .35, Fpl: 0, Fz: -.02, Fy: .045, Fa: 1.35, Fc: .3, tp: -.9, tc: 0, ty: .15, tw: .05 }),
+  meerkat: mk({ hy: .38, up: 1.38, sb: .16, pz: .063, np: .27, hp: .04, Bz: .178, Ba: -1.32, Bx: .006, Bk: .05, Fpl: 0, Fx: .004, Fy: .030, Fz: -.040, Fa: 1.05, Fk: .1, Fc: .3, tp: -.7, tc: 0, ty: -.9, tyc: -.33, tw: .05 }),
   legup: mk({ hy: .30, cy: .80, sb: 1.30, sy: .35, roll: .12, pz: .045, np: -1.05, ny: .30, hp: -.95, hyw: .55, BRz: .122, BRa: -1.13, BRk: .5, BLpl: 0, BLz: .235, BLy: .06, BLx: .030, BLa: -.55, Fz: .012, Fx: .012, tp: -.6, ty: -.8, tyc: -.28, tw: .02, lid: .5 }),
   stalk: mk({ Bx: .012, hy: .66, cy: .60, sb: .18, np: -.45, hp: .0, tp: -.35, tc: 0, tw: .03, ear: -.15, lid: 0, whk: .25 }),
-  pounce: mk({ Bx: .018, hy: .62, cy: .46, sb: .55, np: -.35, hp: .02, Bz: .055, Ba: -.35, Fz: .015, Fa: -.35, tp: -.55, tw: .28, tf: 1.1, ear: -.2, lid: 0, whk: .4 }),
+  pounce: mk({ Bx: .018, hy: .66, cy: .55, sb: .38, np: -.35, hp: .02, Bz: .055, Ba: -.35, Fz: .034, Fa: -.25, tp: -.55, tw: .28, tf: 1.1, ear: -.2, lid: 0, whk: .4 }),
   eat: mk({ Bx: .018, hy: .52, cy: .52, sb: .45, np: -1.05, hp: -.95, Bz: .05, Ba: -.65, Bk: .3, Fz: .012, Fa: -.2, tp: -.6, ty: .25, tw: .03, lid: .35 }),
   drink: mk({ Bx: .014, hy: .62, cy: .50, sb: .35, np: -1.05, hp: -.80, Bz: .035, Ba: -.45, Fz: .012, tp: -.45, tw: .04, lid: .35 }),
   dig: mk({ hy: .92, cy: .78, sb: .25, np: -.85, hp: -.75, tp: .1, tw: .06 }),
@@ -159,5 +164,9 @@ g('波から後ずさり', 'crouch', 3.5, 'water', (P, t, u, w, c) => { const s 
 // ===== 移動（歩容が脚を動かす） =====
 g('歩く', 'stand', 1e9, 'move'); g('しっぽを立てて歩く', 'proud', 1e9, 'move'); g('忍び足', 'stalk', 1e9, 'move'); g('小走り', 'stand', 1e9, 'move'); g('全力で駆ける', 'stand', 1e9, 'move');
 g('高い所へ跳びのる', 'stand', 1, 'jump'); g('ふわりと飛びおりる', 'stand', 1, 'jump');
+// ===== 日本猫レビューから取り込んだ動き。同じ仕草があれば置きかえ、なければ加える =====
+for (const m of MOVES) { const o = G.find(x => x.name === m.name), z = { posture: m.ps[0], ps: m.ps, dur: m.dur, m, tags: o ? o.tags : m.tags.split(' ') }; if (o) Object.assign(o, z); else G.push({ id: G.length, name: m.name, ...z }); }
+// するたびに、とる姿勢と左右を決めて一回ぶんの動きにする。いまの姿勢のままできるなら、姿勢は変えない
+export function variant(g, now, r = Math.random, ok = () => true) { if (!g.ps || g.of) return g; const l = g.ps.filter(ok), p = l.includes(now) ? now : l.length ? l[r() * l.length | 0] : g.ps[0], mir = r() < .5, z = g.tags.includes('sleep'); return Object.assign(Object.create(g), { of: g, posture: p, fn: (P, t, u, w) => applyMove(P, g.m, u, p, mir, z ? w : 0) }); }
 export const GEST = G, BYNAME = Object.fromEntries(G.map(x => [x.name, x]));
 export const byTag = tag => G.filter(x => x.tags.includes(tag) && x.dur < 1e8);

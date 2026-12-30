@@ -1,8 +1,8 @@
 // 体の動き：姿勢のつなぎ、踏み替えて曲がる歩行、跳躍、視線
 import * as THREE from 'three';
 import { BI } from './rig.js';
-import { Solver, Body2, REST, LEGS, copyPose, mixPose, blendPose, mk } from './pose.js';
-import { POST, GEST, BYNAME } from './gestures.js';
+import { Solver, Body2, REST, LEGS, LEG, copyPose, mixPose, blendPose, mk } from './pose.js';
+import { POST, GEST, BYNAME, variant } from './gestures.js';
 import { ground, blocked } from './nav.js';
 import { surfY, inside, jumpV } from './surf.js';
 import { Jump } from './jump.js';
@@ -12,7 +12,10 @@ import { normalAt } from './terrain.js';
 import { clamp, lerp, smooth, rng, noise2, TAU } from './util.js';
 export const wrap = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
 const UP = new THREE.Vector3(0, 1, 0), _a = new THREE.Vector3(), _n = new THREE.Vector3(), _b = new THREE.Vector3(), _f = new THREE.Vector3();
-const ROLLED = { side: 1, curl: 1, back: 1, halfroll: 1 }, LOW = { sphinx: 1, loaf: 1, flop: 1, crouch: .5, eat: .4, squat: .5 };
+const ROLLED = { side: 1, curl: 1, back: 1, halfroll: 1, melt: 1, half: 1 }, LOW = { sphinx: 1, loaf: 1, flop: 1, sploot: 1, gomen: 1, crouch: .5, eat: .4, squat: .5 };
+// 姿勢の道すじ：立った猫がいきなり丸まったり仰向けになったりはしない。伏せ→横倒し→仰向け のように、隣りあう姿勢を順にたどる
+const DEEP = { curl: 1, back: 1, melt: 1 }, FLAT = { sploot: 1, gomen: 1, flop: 1 };
+const passage = (a, b) => { const q = [], ra = ROLLED[a], rb = ROLLED[b]; if (a === b) return q; if (DEEP[a] && !(DEEP[b] || b === 'side' || (a !== 'back' && b === 'half'))) q.push('side'); if ((!!ra !== !!rb && a !== 'sphinx' && b !== 'sphinx') || (FLAT[a] && !rb && b !== 'sphinx') || (FLAT[b] && !LOW[a])) q.push('sphinx'); if (DEEP[b] && a !== 'side' && !(DEEP[a] && a !== 'back' && b !== 'back') && !(a === 'half' && b !== 'back')) q.push('side'); return q; }, STAY = { sphinx: 1.15, side: 1.6 };
 const FAST = new Set(['ぶるぶるっと体をふる', '後ろ脚で耳をかく', '後ろ脚で首をかく', 'カカカッと鳴く（クラッキング）', 'くしゃみ', '夢を見て足がぴくぴく', 'けりけり（蹴りぐるみ）', 'ぬれた前脚をふる', '砂をほる', '飛びかかる', '空中ジャンプキャッチ', 'おしりをふりふり', '左右から猫パンチ', 'しゃっくり', '物音にはっと振り向く', '急に走りだす前のためこみ', '立ちあがって虫をつかまえる']);
 export const GAITS = { 歩く: .52, しっぽを立てて歩く: .56, 忍び足: .22, 小走り: 1.55, 全力で駆ける: 4.4 };
 
@@ -28,10 +31,10 @@ export class Motion {
   probe(k) { const s = this.s, g = s.g; s.g = () => 0; s.solve(copyPose({}, POST[k]), .001, 0, _n.set(0, 0, 0)); const b = s.p[BI.toeFL1], o = { z: s.mouth.z, y: s.mouth.y, pz: b.z, py: b.y }; s.g = g; s.tw = null; s.tv = null; s.bOn = false; s.time = 0; s.load = null; return o; }
   // ---- 仕草の切り替え。寝転ぶ・起き上がる時は、いったん伏せを経由する ----
   play(g, dur, mix) {
-    if (typeof g === 'string') g = BYNAME[g]; if (!g) return; const from = this.via ? this.via.to : this.gest.posture, to = g.posture; this.via = null; this.gest = g; this.gt = 0; this.gd = dur || g.dur * (.8 + .5 * this.r());
-    if (!!ROLLED[from] !== !!ROLLED[to] && this.vis) { const p = ROLLED[to] ? 'sphinx' : 'sphinx'; this.via = { pose: POST[p], to: p, d: 1.15 }; this.begin(POST[p], 1.15); } else this.begin(POST[to], mix);
+    if (typeof g === 'string') g = BYNAME[g]; if (!g) return; g = variant(g, this.gest.posture, this.r); const from = this.via ? this.via.to : this.gest.posture, to = g.posture; this.via = null; this.gest = g; this.gt = 0; this.gd = dur || g.dur * (.8 + .5 * this.r());
+    const way = this.vis ? passage(from, to) : []; if (way.length) { const [p, ...l] = way; this.via = { pose: POST[p], to: p, d: STAY[p], next: l }; this.begin(POST[p], STAY[p]); } else this.begin(POST[to], mix);
     if (g.dur < 1e8) this.w.onGesture?.(this, g); }
-  begin(T, mix) { copyPose(this.A, this.F); for (const l of LEGS) for (const k of ['x', 'y', 'z', 'a', 'pl', 'k', 'c', 's', 'cl']) this.A[l + k] = this.P[l + k]; this.mixT = 0; this.down = T.hy < this.F.hy - .02; const d = Math.abs(T.hy - this.F.hy) + Math.abs(T.cy - this.F.cy) * .8 + Math.abs(T.roll - this.F.roll) * .5 + Math.abs(T.sb - this.F.sb) * .25 + Math.abs(T.up - this.F.up) * .6; this.mixD = mix || clamp(.55 + d * .95, .5, 2.1) * Math.sqrt(this.S); }
+  begin(T, mix) { copyPose(this.A, this.F); for (const l of LEGS) for (const k in LEG) this.A[l + k] = this.P[l + k]; this.mixT = 0; this.down = T.hy < this.F.hy - .02; const d = Math.abs(T.hy - this.F.hy) + Math.abs(T.cy - this.F.cy) * .8 + Math.abs(T.roll - this.F.roll) * .5 + Math.abs(T.sb - this.F.sb) * .25 + Math.abs(T.up - this.F.up) * .6; this.mixD = mix || clamp(.55 + d * .95, .5, 2.1) * Math.sqrt(this.S); }
   toW(x, z, o) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return o.set(this.pos.x + x * c + z * s, 0, this.pos.z - x * s + z * c); }
   toL(w, o) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw), X = w.x - this.pos.x, Z = w.z - this.pos.z; return o.set(X * c - Z * s, 0, X * s + Z * c); }
   footW(i, o) { const l = LEGS[i], k = i % 2 ? -1 : 1, b = this.s.R['ball' + l]; return this.toW(b.x + k * this.P[l + 'x'] * this.S, b.z + this.P[l + 'z'] * this.S, o); }
@@ -102,7 +105,7 @@ export class Motion {
     if (jp && jp.T) jp.tune(T);
     if (this.plat && !jp && this.plat.along && !T.nk) { for (const l of LEGS) T[l + 'x'] -= .010; }
     this.mixT += dt / this.mixD; if (jp && jp.T && jp.ph !== 'see') mixPose(M, this.A, T, smooth(0, 1, this.mixT)); else if (this.mixT < 1) blendPose(M, this.A, T, this.mixT, this.down); else copyPose(M, T);
-    if (this.via && (this.via.d -= dt) < 0) { this.via = null; this.begin(POST[g.posture], null); }
+    if (this.via && (this.via.d -= dt) < 0) { const [p, ...l] = this.via.next; if (p) { this.via = { pose: POST[p], to: p, d: STAY[p], next: l }; this.begin(POST[p], STAY[p]); } else { this.via = null; this.begin(POST[g.posture], null); } }
     this.life(dt, M, vis);
     // 首の大きなひねりは背骨まで伝わる
     { const h = clamp(M.hyw, -2, 2) * (1 - clamp(M.nk)); M.sy += h * .10; M.ny += clamp(h * .16, -.2, .2); M.st += clamp(M.hr, -.6, .6) * .06; M.earL += clamp(-h * .12, -.1, .2); M.earR += clamp(h * .12, -.1, .2); }
@@ -115,7 +118,7 @@ export class Motion {
     this.fixed = !!(jp && jp.ph !== 'align' && jp.ph !== 'see'); if (!fr && !this.fixed && (vis || this.moving)) { pushWall(this, this.moving ? .10 : (this.mixT < 1 ? .30 : .12) * dt); if (this.plat) this.keepOn(dt); }
     this.hop = ctx.hop || 0; if (!fr) { const y = this.plat ? surfY(this.plat, this.pos.x, this.pos.z) : ground(this.pos.x, this.pos.z); this.pos.y = Math.abs(y - this.pos.y) > .5 ? y : lerp(this.pos.y, y, 1 - Math.exp(-dt * 16)); }
     this.v.group.position.set(this.pos.x, this.pos.y + this.hop, this.pos.z); this.s.free = !!fr; this.s.walk = this.moving; this.s.tip = vis ? this.tipF : null; this.solved = this.solved && vis;
-    if (vis) { const c = Math.cos(this.yaw), s = Math.sin(this.yaw), n = _n; if (fr) this.s.slope.identity(); else if (this.plat) { const r = this.plat.roof; if (r && Math.abs(this.pos.z - r.zc) > .13) { n.set(0, 1, Math.sign(this.pos.z - r.zc) * r.k).normalize(); const x = n.x * c - n.z * s, z = n.x * s + n.z * c; this.s.slope.setFromUnitVectors(UP, n.set(x, n.y, z)); } else this.s.slope.identity(); } else { normalAt(this.pos.x, this.pos.z, n, .25); const x = n.x * c - n.z * s, z = n.x * s + n.z * c; this.s.slope.setFromUnitVectors(UP, n.set(x, n.y, z).normalize()); } this.reachTo(P, dt); this.s.solve(P, Math.min(dt, .05), this.yaw, this.v.group.position); this.solved = true; bodyPts(this); const o = this.v.mats.own; o.uWhisk.value = P.whk * .8; o.uDil.value = this.dil; o.uGlow.value = this.glow || 0; }
+    if (vis) { const c = Math.cos(this.yaw), s = Math.sin(this.yaw), n = _n; if (fr) this.s.slope.identity(); else if (this.plat) { const r = this.plat.roof; if (r && Math.abs(this.pos.z - r.zc) > .13) { n.set(0, 1, Math.sign(this.pos.z - r.zc) * r.k).normalize(); const x = n.x * c - n.z * s, z = n.x * s + n.z * c; this.s.slope.setFromUnitVectors(UP, n.set(x, n.y, z)); } else this.s.slope.identity(); } else { normalAt(this.pos.x, this.pos.z, n, .25); const x = n.x * c - n.z * s, z = n.x * s + n.z * c; this.s.slope.setFromUnitVectors(UP, n.set(x, n.y, z).normalize()); } this.reachTo(P, dt); this.s.solve(P, Math.min(dt, .05), this.yaw, this.v.group.position); this.solved = true; bodyPts(this); const o = this.v.mats.own; o.uWhisk.value = P.whk * .8; o.uDil.value = clamp(this.dil + P.pu, .05, 1); o.uGlow.value = this.glow || 0; }
   }
 
   // 口先を、器の中の食べ物・水面へ合わせる。足は動かさず、体重移動と首で届かせる

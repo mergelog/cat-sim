@@ -34,10 +34,11 @@ export function buildRig(b) {
   J.tailEnd = [0, J.t8[1], J.t8[2] - tl * S];
   for (const [s, k] of [['L', 1], ['R', -1]]) {
     const x = k * (.0285 * W + Math.max(0, fat) * .004), F = 'F' + s, Bk = 'B' + s, fz = tz(.108) - .108;
-    put('scap' + F, k * .018 * W, .228 + dy, .068 + fz); put('hum' + F, x, .162 + dy, .106 + fz);
-    put('rad' + F, x * 1.03, .034 + .080 * b.leg, .070 + fz); put('paw' + F, x, .034, .083 + fz); J['ball' + F] = [x * S, .010 * S, (.097 + fz) * S];
+    // 前脚の骨の比率は実際の猫に合わせる：肩甲骨は後ろ下がり、上腕骨と橈骨はほぼ同じ長さ、肘は胸の横の後ろ寄り
+    put('scap' + F, k * .018 * W, .222 + dy, .071 + fz); put('hum' + F, x, .162 + dy, .111 + fz);
+    put('rad' + F, x * 1.03, .037 + .0755 * b.leg, .061 + fz); put('paw' + F, x, .037, .0815 + fz); J['ball' + F] = [x * S, .010 * S, (.097 + fz) * S];
     const hx = k * (.0285 * W + Math.max(0, fat) * .004), h0 = .010, hy = v => h0 + (v - h0) * Lh;
-    put('fem' + Bk, hx, hy(.188), -.124); put('tib' + Bk, hx * 1.2, hy(.120), -.084); put('paw' + Bk, hx * 1.08, hy(.066), -.156); J['ball' + Bk] = [hx * 1.08 * S, .010 * S, -.140 * S];
+    put('fem' + Bk, hx, hy(.188), -.124); put('tib' + Bk, hx * 1.2, hy(.124), -.083); put('paw' + Bk, hx * 1.08, hy(.076), -.1605); J['ball' + Bk] = [hx * 1.08 * S, .010 * S, -.144 * S];
     for (const f of [F, Bk]) {
       const q = J['ball' + f], pw = S * b.paw * (f[0] === 'F' ? 1 : .92);
       [-1, -.36, .36, 1].forEach((t, i) => {
@@ -50,3 +51,7 @@ export function buildRig(b) {
   const pos = BONES.map(n => J[n]);
   return { J, pos, S, dy, hk, hp, ex, ey, ez, es, eyeR: 10.2 * b.eye, body: b, tl: tl * S, W, my: -5.2 };
 }
+
+// 猫の関節が動く範囲（度）。健康な猫の関節可動域の実測値を丸めたもの。どの仕草でも、脚はこの外へは曲がらない
+const D = Math.PI / 180;
+export const ROM = { shoulder: [52 * D, 166 * D], elbow: [26 * D, 165 * D], wristPalm: 115 * D, wristTuck: 172 * D, wristBack: 40 * D, wristBackFree: 26 * D, supinate: 70 * D, knee: [26 * D, 163 * D], hock: [24 * D, 168 * D], hip: [30 * D, 165 * D], blade: 30 * D, glide: .013, abduct: 48 * D, adduct: 34 * D };

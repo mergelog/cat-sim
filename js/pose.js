@@ -1,6 +1,6 @@
 // 姿勢ソルバー：数十個のパラメータから全身の骨を解く（背骨チェーン＋四肢IK＋尾の接地と慣性）
 import * as THREE from 'three';
-import { BONES, BI, TAILN, JAW_OPEN } from './rig.js';
+import { BONES, BI, TAILN, JAW_OPEN, ROM } from './rig.js';
 import { clamp, lerp, smooth } from './util.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
 const AX = V(1, 0, 0), AY = V(0, 1, 0), AZ = V(0, 0, 1);
@@ -11,9 +11,10 @@ const TAILOFF = [['pelvis', .056], ['sp1', .056], ['tibBL', .036], ['tibBR', .03
 export const SITW = {}; for (const [k, ...v] of [['pelvis', .16, .05, 0], ['sp1', .13, .05, 0], ['sp2', .05, .03, 0], ['belly', .05, 0, 0], ['femBL', .35, 0, .35], ['femBR', .35, 0, .35], ['tibBL', .20, 0, .25], ['tibBR', .20, 0, .25]]) SITW[BI[k]] = v; // 横・縦・前後。腰は少しだけ広げ、丸みは太ももで出す
 // 体
 const BODY = { hy: 1, cy: 1, pz: 0, px: 0, yaw: 0, roll: 0, sb: 0, sy: 0, st: 0, np: 0, ny: 0, nr: 0, hp: 0, hyw: 0, hr: 0, nk: 0,
-  tp: -.45, tc: .06, tt: .1, ty: 0, tyc: 0, tw: .12, tf: .35, tpuff: 0, jaw: 0, tgo: 0, tgu: 0, lid: .16, sq: 0, ey: 0, ex: 0, ear: 0, earL: 0, earR: 0, flat: 0, whk: 0, breath: 1, up: 0, fly: 0 };
-// 脚：x外, y上, z前（安静時の足位置から, m）, a手首・足首の角度, pl接地(1)/自由(0), k膝の開き, c指の曲げ, s指の開き, cl爪
-const LEG = { x: 0, y: 0, z: 0, a: 0, pl: 1, k: 0, c: 0, s: 0, cl: 0 };
+  tp: -.45, tc: .06, tt: .1, ty: 0, tyc: 0, tw: .12, tf: .35, tpuff: 0, jaw: 0, tgo: 0, tgu: 0, tgs: 0, lid: .16, lidL: 0, lidR: 0, pu: 0, tn: 0, sq: 0, ey: 0, ex: 0, ear: 0, earL: 0, earR: 0, flat: 0, whk: 0, breath: 1, up: 0, fly: 0 };
+// 脚：x外, y上, z前（安静時の足位置から, m）, a手首・足首の角度, pl接地(1)/体に対して自由(0), k膝の開き, c指の曲げ, s指の開き, cl爪
+// q 地面から浮かせ、手首の力を抜く（足先の行き先は地面基準のまま）, n 手首のそらし, r 前腕のひねり, m 足先を口もとへ運ぶ, u外 v上 d前 は口もとからのずれ
+export const LEG = { x: 0, y: 0, z: 0, a: 0, pl: 1, k: 0, c: 0, s: 0, cl: 0, q: 0, n: 0, r: 0, m: 0, u: 0, v: 0, d: 0 };
 export const KEYS = [...Object.keys(BODY), ...LEGS.flatMap(l => Object.keys(LEG).map(k => l + k))];
 export const REST = Object.assign({}, BODY, ...LEGS.map(l => Object.fromEntries(Object.entries(LEG).map(([k, v]) => [l + k, v]))));
 // F/B は左右共通の短縮指定
@@ -28,7 +29,7 @@ export const mixPose = (d, a, b, t) => { for (const k of KEYS) d[k] = a[k] + (b[
 
 // 全身の二次遅れ系：部位ごとに固有振動数と減衰を持たせ、力が伝わるように遅れて付いてくる
 const GRP = {}; const grp = (ks, f, z) => ks.split(' ').forEach(k => { GRP[k] = [f * 6.2832, z]; });
-grp('hy cy up fly', 2.7, .78); grp('pz px', 2.4, .9); grp('roll st yaw', 2.3, .82); grp('sb sy', 2.2, .8); grp('np ny nr nk', 2.8, .82); grp('hp hyw hr', 3.8, .85); grp('ear earL earR flat', 6.5, .62); grp('tp tc tt ty tyc tpuff', 2.0, .8); grp('tw tf breath', 1.2, 1); grp('jaw tgo tgu whk sq', 8, 1); grp('ey ex', 9, 1); grp('lid', 5, 1);
+grp('hy cy up fly', 2.7, .78); grp('pz px', 2.4, .9); grp('roll st yaw', 2.3, .82); grp('sb sy', 2.2, .8); grp('np ny nr nk', 2.8, .82); grp('hp hyw hr', 3.8, .85); grp('ear earL earR flat', 6.5, .62); grp('tp tc tt ty tyc tpuff', 2.0, .8); grp('tw tf breath tn', 1.2, 1); grp('jaw tgo tgu tgs whk sq pu', 8, 1); grp('ey ex', 9, 1); grp('lid lidL lidR', 5, 1);
 const LEGF = [5.5 * 6.2832, .95], LK = Object.fromEntries(LEGS.flatMap(l => Object.keys(LEG).map(k => [l + k, l])));
 export class Body2 {
   constructor() { this.v = {}; for (const k of KEYS) this.v[k] = 0; this.on = false; }
@@ -45,8 +46,16 @@ export function blendPose(out, A, T, t, down) {
   const o = down ? DOWN : RISE, w = o.map(x => q5((t - x) / (1 - .17)));
   for (const k of KEYS) { const p = PART[k]; if (p !== 5) out[k] = A[k] + (T[k] - A[k]) * w[p]; }
   LEGS.forEach((l, i) => { const u = clamp((t - FEET[i][0]) / FEET[i][1]), k = q5(u), d = Math.hypot(T[l + 'x'] - A[l + 'x'], T[l + 'z'] - A[l + 'z']); for (const n in LEG) out[l + n] = A[l + n] + (T[l + n] - A[l + n]) * k; if (d > .008) out[l + 'y'] += Math.sin(u * Math.PI) * Math.min(.026, .006 + d * .42) * Math.min(A[l + 'pl'], T[l + 'pl']); });
+  // 寝返りや横倒しの間、脚は体に引き寄せられ、体といっしょに回る
+  const ro = Math.min(1, Math.abs(T.roll - A.roll) / 1.2); if (ro > .3) { const m = Math.sin(Math.PI * clamp(t)) * ro; for (const l of LEGS) { out[l + 'y'] += .020 * m * (1 - out[l + 'pl']); if (l[0] === 'F') out[l + 'z'] += .010 * m * (1 - out[l + 'pl']); } }
 }
 
+// 体重を受けている度合い
+const held = (P, l) => clamp(P[l + 'pl']) * (1 - clamp(P[l + 'q'])) * (1 - clamp(P[l + 'm']));
+// 関節の限界には、ぶつかるのではなく手前から柔らかく近づく
+const soft = (x, a, b) => { const m = (a + b) / 2, h = (b - a) / 2, u = (x - m) / h, k = Math.abs(u); return k < .8 ? x : m + h * Math.sign(u) * (.8 + .2 * Math.tanh((k - .8) / .2)); };
+// 二本の骨が角度 t をなす時の、両端の距離
+const gap = (a, b, t) => Math.sqrt(a * a + b * b - 2 * a * b * Math.cos(t));
 const HEADS = [[.004, .012, .040], [-.004, .046, .026], [-.012, .066, .015]], c1 = V(), c2 = V(), c3 = V(), c4 = Q(), c5 = V(), c6 = V(), c7 = V();
 const t1 = V(), t2 = V(), t3 = V(), q1 = Q(), q2 = Q(), q3 = Q(), m1 = new THREE.Matrix4(), one = V(1, 1, 1), sc = V();
 const basis = (out, x, u) => { // 軸xと方向uから直交基底
@@ -82,12 +91,12 @@ export class Solver {
     };
     const px = P.px * S, pz = R.pelvis.z + P.pz * S, gh = this.free ? 0 : g(px, pz), gc = this.free ? 0 : g(px, R.chest.z + P.pz * S);
     // 荷重：地面に着いている足の側へ体重が移り、浮かせた側の肩と腰がわずかに落ちる
-    const ld = this.load || (this.load = [1, 1, 1, 1]); let cx = 0, cw = 1e-3; LEGS.forEach((l, i) => { const k = i % 2 ? -1 : 1, w = clamp(P[l + 'pl']) * (1 - smooth(.004, .026, P[l + 'y'])); ld[i] += (w - ld[i]) * (1 - Math.exp(-dt * 11)); cx += ld[i] * (k * R['ball' + l].x * k / S * k + k * P[l + 'x']); cw += ld[i]; });
+    const ld = this.load || (this.load = [1, 1, 1, 1]); let cx = 0, cw = 1e-3; LEGS.forEach((l, i) => { const k = i % 2 ? -1 : 1, w = held(P, l) * (1 - smooth(.004, .026, P[l + 'y'])); ld[i] += (w - ld[i]) * (1 - Math.exp(-dt * 11)); cx += ld[i] * (R['ball' + l].x / S + k * P[l + 'x']); cw += ld[i]; });
     const lie = 1 - smooth(.35, .62, Math.min(P.hy, P.cy)), stf = (1 - lie) * (1 - Math.min(1, Math.abs(P.roll))), shx = clamp(cx / cw * .42, -.014, .014) * stf * S;
     const dropF = (ld[0] - ld[1]) * .060 * stf, dropB = (ld[2] - ld[3]) * .050 * stf; this.rollX = dropB; this.stX = (dropF - dropB) / 4;
     // 体幹の接地：体の太さぶん持ち上げる
     const cr = Math.cos(P.roll), sr = Math.abs(Math.sin(P.roll)), up = Math.max(cr, 0), dn = Math.max(-cr, 0);
-    const rp = Math.hypot(sr * this.halfW * .95, (up * (.058 + .012 * Math.max(0, this.rig.body.fat)) + dn * .036) * S), rc = Math.hypot(sr * this.halfW, (up * .078 + dn * .030) * S);
+    const rp = Math.hypot(sr * this.halfW * .95, (up * (.058 + .012 * Math.max(0, this.rig.body.fat)) + dn * .036) * S), rC = P.roll + P.st, uC = Math.max(Math.cos(rC), 0), nC = Math.max(-Math.cos(rC), 0), rc = Math.hypot(Math.sin(rC) * this.halfW, (uC * .078 + nC * .030) * S); // 胸は、ねじれのぶん腰と違う向きで床に着く
     const un = !this.free && !this.quick && Math.abs(P.roll) < .5 && this.view.under, wF = un ? (1 - smooth(.455, .52, P.cy)) * smooth(.3, .5, Math.abs(P.FLa)) : 0, wK = un ? 1 - smooth(.42, .50, P.hy) : 0; if (!un) this.lF = this.lK = 0; else { this.lF ||= 0; this.lK ||= 0; }
     let hy = Math.max(P.hy * H0, rp * (1 - .4 * wK)) + gh + this.lK, cy = Math.max(P.cy * C0, rc * (1 - .4 * wF)) + gc + this.lF;
     p[B.pelvis].set(px + shx, hy, pz);
@@ -121,7 +130,7 @@ export class Solver {
     const hq = q[B.head];
     this.att('jaw', 'head', q1.copy(hq).multiply(q3.setFromAxisAngle(AX, -JAW_OPEN - .045 + P.jaw)));
     const to = clamp(P.tgo) * .020 * S;
-    ['tng1', 'tng2', 'tng3'].forEach((n, i) => { const par = i ? 'tng' + i : 'jaw'; const j = this.att(n, par); q[j].copy(q[B[par]]).multiply(q1.setFromAxisAngle(AX, P.tgo * (i ? .55 : .02) - P.tgu * (i ? 1.0 : .25))); p[j].add(t1.set(0, 0, i ? to * .3 : to).applyQuaternion(q[B.jaw])); const sh = 1 - smooth(.02, .16, P.jaw + P.tgo * .3); if (!i) p[j].add(t1.set(0, .003 * S * sh, -.014 * S * sh).applyQuaternion(q[B.jaw])); this.scale[j] = 1 - .35 * sh; });
+    ['tng1', 'tng2', 'tng3'].forEach((n, i) => { const par = i ? 'tng' + i : 'jaw'; const j = this.att(n, par); q[j].copy(q[B[par]]).multiply(q1.setFromAxisAngle(AX, P.tgo * (i ? .55 : .02) - P.tgu * (i ? 1.0 : .25))).multiply(q3.setFromAxisAngle(AY, P.tgs * (i ? .5 : .2))); p[j].add(t1.set(0, 0, i ? to * .3 : to).applyQuaternion(q[B.jaw])); const sh = 1 - smooth(.02, .16, P.jaw + P.tgo * .3); if (!i) p[j].add(t1.set(0, .003 * S * sh, -.014 * S * sh).applyQuaternion(q[B.jaw])); this.scale[j] = 1 - .35 * sh; });
     for (const s of ['L', 'R']) {
       const k = s === 'L' ? 1 : -1, e = P['ear' + s] + P.ear; // 正:後ろ向き
       this.att('ear' + s, 'head', q1.copy(hq).multiply(q3.setFromAxisAngle(AY, k * (e * 1.0 + P.flat * .75))).multiply(q3.setFromAxisAngle(AZ, -k * (P.flat * .95 + Math.max(0, e) * .18))).multiply(q3.setFromAxisAngle(AX, -P.flat * .55 - e * .1)));
@@ -133,7 +142,7 @@ export class Solver {
       if (!this.bOn || this.bw.distanceToSquared(w) > .04) { this.bw.copy(w); this.bv.set(0, 0, 0); this.bOn = true; }
       const h = Math.min(dt, .04); t2.copy(w).sub(this.bw).multiplyScalar(h * W * W).add(this.bv).divideScalar(1 + 2 * z * W * h + W * W * h * h); this.bv.copy(t2); this.bw.addScaledVector(t2, h);
       const o = t3.copy(this.bw).sub(w); if (o.length() > L) { o.setLength(L); this.bw.copy(w).add(o); } o.y *= 1.2; p[j].add(o.applyQuaternion(Yq.invert())); }
-    { const o = this.view.mats.own, sh = this.view.shape.rig, c = clamp((P.lid - .10) / .86 + P.sq * .35), w = lerp(-.05, sh.AU + .42 * sh.AL, c); o.uLidA.value.set(w, lerp(0, .58 * sh.AL, c) + P.sq * .16); o.uLid.value = Math.sin(clamp(sh.AU - w, -.4, 1)); }
+    { const o = this.view.mats.own, sh = this.view.shape.rig, e = v => { const c = clamp((v - .10) / .86 + P.sq * .35); return [lerp(-.05, sh.AU + .42 * sh.AL, c), lerp(0, .58 * sh.AL, c) + P.sq * .16]; }, L = e(clamp(P.lid + P.lidL)), Rr = e(clamp(P.lid + P.lidR)); o.uLidA.value.set(L[0], L[1], Rr[0], Rr[1]); o.uLid.value = Math.sin(clamp(sh.AU - Math.min(L[0], Rr[0]), -.4, 1)); }
 
     // 尾
     this.solveTail(P, dt, yaw, pos);
@@ -157,7 +166,7 @@ export class Solver {
     const first = !this.tw, Y = q2.setFromAxisAngle(AY, yaw).clone(), iY = Y.clone().invert(); if (first) this.tw = T.map(() => V());
     const ideal = this.ti || (this.ti = Array.from({ length: TAILN }, () => Q()));
     for (let i = 0; i < TAILN; i++) {
-      const u = i / TAILN, wv = P.tw * Math.sin(t * 6.283 * P.tf - i * .55) * (.25 + u);
+      const u = i / TAILN, wv = P.tw * Math.sin(t * 6.283 * P.tf - i * .55) * (.25 + u) + P.tn * 2 * Math.sin(t * 8.1 * P.tf - i * .9) * Math.max(0, u - .45) * 2;
       cur.multiply(q1.setFromAxisAngle(AX, P.tc + P.tt * smooth(.45, 1, u) * 2)).multiply(q1.setFromAxisAngle(AY, wv * .5)).premultiply(q1.setFromAxisAngle(AY, P.tyc)); ideal[i].copy(cur);
       const d = t1.set(0, 0, -1).applyQuaternion(cur); T[i + 1].copy(T[i]).addScaledVector(d, L);
       const gy = g(T[i + 1].x, T[i + 1].z) + .011 * S * (1 - u * .4) * Math.max(1, this.rig.body.tailR * .8);
@@ -175,8 +184,8 @@ export class Solver {
   }
 
   // 接地すべき足に、脚の長さがどれだけ足りないか
-  short(P, l, k) { if (P[l + 'pl'] < .7 || this.swg[(l[0] === 'F' ? 0 : 2) + (k < 0 ? 1 : 0)]) return 0; const { R, S, p, q, g } = this, fr = l[0] === 'F', par = fr ? 'chest' : 'pelvis', n1 = (fr ? 'hum' : 'fem') + l, n2 = (fr ? 'rad' : 'tib') + l, n3 = 'paw' + l, nb = 'ball' + l, bx = R[nb].x + k * P[l + 'x'] * S, bz = R[nb].z + P[l + 'z'] * S;
-    const w = t1.copy(R[n3]).sub(R[nb]).applyQuaternion(q1.copy(this.slope).multiply(q2.setFromAxisAngle(AX, P[l + 'a']))); w.x += bx; w.y += g(bx, bz) + R[nb].y + P[l + 'y'] * S; w.z += bz; const A = t2.copy(R[n1]).sub(R[par]).applyQuaternion(q[BI[par]]).add(p[BI[par]]), L = (R[n1].distanceTo(R[n2]) + R[n2].distanceTo(R[n3])) * .985; if (fr) this.scapular(A, w, q[BI[par]], k); const D = A.distanceTo(w); if (D <= L) return 0; const h = Math.hypot(A.x - w.x, A.z - w.z), v = A.y - w.y; return Math.min(.06 * S, v - Math.sqrt(Math.max(0, L * L - h * h))); }
+  short(P, l, k) { if (held(P, l) < .7 || this.swg[(l[0] === 'F' ? 0 : 2) + (k < 0 ? 1 : 0)]) return 0; const { R, S, p, q, g } = this, fr = l[0] === 'F', par = fr ? 'chest' : 'pelvis', n1 = (fr ? 'hum' : 'fem') + l, n2 = (fr ? 'rad' : 'tib') + l, n3 = 'paw' + l, nb = 'ball' + l, bx = R[nb].x + k * P[l + 'x'] * S, bz = R[nb].z + P[l + 'z'] * S;
+    const w = t1.copy(R[n3]).sub(R[nb]).applyQuaternion(q1.copy(this.slope).multiply(q2.setFromAxisAngle(AX, P[l + 'a']))); w.x += bx; w.y += g(bx, bz) + R[nb].y + P[l + 'y'] * S; w.z += bz; const A = t2.copy(R[n1]).sub(R[par]).applyQuaternion(q[BI[par]]).add(p[BI[par]]), L = (R[n1].distanceTo(R[n2]) + R[n2].distanceTo(R[n3])) * .985; if (fr) this.shoulder(l, w, k, 1, A); const D = A.distanceTo(w); if (D <= L) return 0; const h = Math.hypot(A.x - w.x, A.z - w.z), v = A.y - w.y; return Math.min(.06 * S, v - Math.sqrt(Math.max(0, L * L - h * h))); }
 
   // ---- 自分の体との重なり ----
   // 点Xが胴の中か（背中側も「通れない側」とみなす）。中なら out に、その脚の側の脇・腹側・前後の端のうち近いほうへの押し出し量を入れて深さを返す
@@ -189,49 +198,87 @@ export class Solver {
   // 頭が胴に食い込む深さ
   headIn() { const { p, q, S } = this, H = p[BI.head], e = S * this.rig.body.head, h = this.halfW; let m = 0; for (const [y, z, R] of HEADS) { const c = c1.set(0, y * e, z * e).applyQuaternion(q[BI.head]).add(H); for (const [n, dy, r] of [[0, -.030, .98], [1, -.034, 1], [2, -.034, 1], [3, -.036, .94]]) { const b = c2.set(0, dy * S, 0).applyQuaternion(q[n]).add(p[n]); m = Math.max(m, R * e + h * r - c.distanceTo(b)); } } return m; }
   // 足先の行き先を、脚の長さの範囲で、体の外へ
-  freeFoot(T, A, mx, k, mem, m) { const o = c5; for (let i = 0; i < 5; i++) { const L = c6.subVectors(T, A), D = L.length(); if (D > mx) T.copy(A).addScaledVector(L, mx / D); let n = 0; if (this.trunkOut(T, k, m, o, mem) > 0) { T.add(o); n = 1; } if (!this.tuck && this.headOut(T, m, o) > 0) { T.add(o); n = 1; } if (!n) break; } return T; }
+  freeFoot(T, A, mx, k, mem, m, face) { const o = c5; for (let i = 0; i < 5; i++) { const L = c6.subVectors(T, A), D = L.length(); if (D > mx) T.copy(A).addScaledVector(L, mx / D); let n = 0; if (this.trunkOut(T, k, m, o, mem) > 0) { T.add(o); n = 1; } if (!this.tuck && !face && this.headOut(T, m, o) > 0) { T.add(o); n = 1; } if (!n) break; } return T; }
 
-  // 肩甲骨は胴の上を滑り、肩の関節ごと足先のほうへ動く（脚が届くかの判定と、実際の脚で同じ計算を使う）
-  scapular(A, T, qb, k, up = 1) { const S = this.S, f = c1.set(0, 0, 1).applyQuaternion(qb), dn = c2.set(0, -1, 0).applyQuaternion(qb), r = c3.copy(T).sub(A); A.addScaledVector(f, clamp(r.dot(f) * .30, -.026 * S, .034 * S)).addScaledVector(dn, clamp((r.length() - .15 * S * this.rig.body.leg) * .5, -.010 * S, .022 * S)); const li = this.load ? this.load[k > 0 ? 0 : 1] : 1; A.y += (li - .5) * .011 * S * up; }
+  // 肩：肩甲骨は胸郭の上で回り、わずかに滑る。腕の振りの三分の一を受けもつ（脚が届くかの判定と、実際の脚で同じ計算を使う）
+  shoulder(l, W, k, up, A, commit) { const { R, S, p, q } = this, qb = q[BI.chest], pb = p[BI.chest], sc = 'scap' + l, M = this.arm || (this.arm = {}), st = M[l] || (M[l] = { fix: 0, lag: 0 }); if (!st.a0) { const r = c1.copy(R['paw' + l]).sub(R[sc]); st.a0 = Math.atan2(r.z, -r.y); st.off = V().copy(R['hum' + l]).sub(R[sc]); st.top = V().copy(R[sc]).sub(R.chest); const a = R['hum' + l].distanceTo(R['rad' + l]), b = R['rad' + l].distanceTo(R['paw' + l]); st.far = gap(a, b, ROM.elbow[1]); st.near = gap(a, b, .80); }
+    const T0 = c2.copy(st.top).applyQuaternion(qb).add(pb), w = c3.copy(W).sub(T0).applyQuaternion(c4.copy(qb).invert()); let ph = Math.atan2(w.z, -w.y) - st.a0; if (ph < -2.2) ph += 6.2832; const sg = soft(ph * .34 * smooth(.013, .049, Math.hypot(w.y, w.z) / S) + st.fix, -ROM.blade, ROM.blade), ab = clamp((w.x * k / S - .036) * 2, -.10, .16);
+    const qs = (this.qs || (this.qs = Q())).copy(qb).multiply(q3.setFromAxisAngle(AX, -sg)).multiply(q3.setFromAxisAngle(AZ, k * ab)); A.copy(st.off).applyQuaternion(qs).add(T0); const d = c3.copy(W).sub(A), L = d.length(), g = clamp(L - st.far * .97, 0, ROM.glide * S) / (L || 1), li = this.load ? this.load[k > 0 ? 0 : 1] : 1; d.multiplyScalar(g); if (L < st.near) { const U = c1.set(0, 1, 0).applyQuaternion(qb); d.copy(W).sub(A); const m = -d.dot(U), h = clamp(-m + Math.sqrt(Math.max(0, m * m - L * L + st.near * st.near)), 0, .030 * S); d.copy(U).multiplyScalar(h); } /* 低くかがむと、肩甲骨が背中の上へせり上がる */ d.y += (li - .5) * .009 * S * up; A.add(d); if (commit) { p[BI[sc]].copy(T0).add(d); q[BI[sc]].copy(qs); st.sg = sg; } return A; }
 
   leg(P, l, front, k) {
     const { R, S, p, q, g } = this, B = BI, o = n => P[l + n], par = front ? 'chest' : 'pelvis', qb = q[B[par]], pb = p[B[par]];
     const n1 = (front ? 'hum' : 'fem') + l, n2 = (front ? 'rad' : 'tib') + l, n3 = 'paw' + l, nb = 'ball' + l;
-    // 目標：接地 / 体に対して自由
-    const bx = R[nb].x + k * o('x') * S, bz = R[nb].z + o('z') * S, a = o('a'), pl = clamp(o('pl'));
-    const ball = t1.set(bx, (this.free ? 0 : g(bx, bz)) + R[nb].y + o('y') * S, bz).clone(); if (pl > .5 && !this.free && !this.quick && Math.min(P.hy, P.cy) < .72 && Math.abs(P.roll) < .4 && P.hy > .4) { c7.set(ball.x, ball.y + .030 * S, ball.z + (front ? -.004 : -.022) * S); const e = this.trunkOut(c7, k, .008 * S, c5, null, true); if (e > 0) ball.x += k * Math.min(e, .035 * S); } if (this.tip && !this.free && pl > .3) this.tip(ball, .017 * S, true); const qp = q1.copy(this.slope).multiply(q2.setFromAxisAngle(AX, a)).clone();
-    const wr = R[n3].clone().sub(R[nb]).applyQuaternion(qp).add(ball);
+    // 目標：接地 / 体に対して自由 / 地面基準のまま力を抜く / 口もと
+    const bx = R[nb].x + k * o('x') * S, bz = R[nb].z + o('z') * S, a = o('a'), pl = clamp(o('pl')), mo = front ? clamp(o('m')) : 0, fq = Math.max(clamp(o('q')), mo) * pl, hold = pl * (1 - fq), tk = front ? smooth(.7, 1.6, a) * hold : 0; // tk 香箱：手首を折りたたみ、足先を胸の下へしまう
+    const ball = t1.set(bx, (this.free ? 0 : g(bx, bz)) + R[nb].y + o('y') * S, bz).clone(); if (hold > .5 && !this.free && !this.quick && Math.min(P.hy, P.cy) < .72 && Math.abs(P.roll) < .4 && P.hy > .4 && tk < .5) { c7.set(ball.x, ball.y + .030 * S, ball.z + (front ? -.004 : -.022) * S); const e = this.trunkOut(c7, k, .008 * S, c5, null, true); if (e > 0) ball.x += k * Math.min(e, .035 * S); }
+    if (mo > 0) { const e = S * this.rig.body.head; c7.set(k * (.009 + o('u')) * e, (-.027 + o('v')) * e, (.069 + o('d')) * e).applyQuaternion(q[B.head]).add(p[B.head]); ball.lerp(c7, mo); }
+    if (this.tip && !this.free && hold > .3) this.tip(ball, .017 * S, true); const qp = q1.copy(this.slope).multiply(q2.setFromAxisAngle(AX, a)).clone(), back = R[n3].clone().sub(R[nb]);
+    const wr = back.clone().applyQuaternion(qp).add(ball);
     const fr = V(R[n3].x + k * o('x') * S, R[n3].y + o('y') * S, R[n3].z + o('z') * S).sub(R[par]).applyQuaternion(qb).add(pb); fr.y = Math.max(fr.y, g(fr.x, fr.z) + .010 * S);
-    if (this.tip && pl < .9) this.tip(fr, this.free ? .024 * S : .014 * S, false, this.free); const T = fr.lerp(wr, pl); const fb = (this.fbk || (this.fbk = {}))[l] || (this.fbk[l] = V()); T.addScaledVector(fb, 1 - pl);
-    // 肩甲骨の滑り／股関節
-    const A = R[n1].clone().sub(R[par]).applyQuaternion(qb).add(pb);
-    if (front) { this.scapular(A, T, qb, k, 1 - Math.min(1, Math.abs(P.roll))); }
-    const u1 = t2.copy(R[n2]).sub(R[n1]).clone(), u2 = R[n3].clone().sub(R[n2]), l1 = u1.length(), l2 = u2.length(), loose = pl < .6 && !this.free; const mem = (this.side || (this.side = {}))[l] || (this.side[l] = {}); if (loose) this.freeFoot(T, A, (l1 + l2) * .985, k, mem, .013 * S); else mem.n = null;
-    const d = T.clone().sub(A); let D = d.length(); d.divideScalar(D || 1); const mx = (l1 + l2) * .992; if (D > mx) { D = mx; T.copy(A).addScaledVector(d, D); } D = Math.max(D, Math.abs(l1 - l2) + .012 * S);
-    const ax = V(1, 0, 0).applyQuaternion(qb); ax.addScaledVector(d, -ax.dot(d)); if (ax.lengthSq() < .02) ax.set(0, 0, 1).applyQuaternion(qb).addScaledVector(d, -d.z); ax.normalize().applyAxisAngle(d, -k * o('k'));
-    const b = V().crossVectors(ax, d); if (!front) b.negate();
-    if (!front && this.sitK * pl > .001) { // お座りでは膝をいつも前・上・やや外へ向ける。立ち座りの途中は外側を通って少しずつ回し、裏返らせない
-      const v = V(k * .24, .62, .72); v.addScaledVector(d, -v.dot(d)).normalize(); let an = Math.atan2(c5.crossVectors(b, v).dot(d), b.dot(v)); if (Math.abs(an) > 1.9 && c6.copy(b).applyAxisAngle(d, an / 2).x * k < 0) an -= Math.sign(an) * 6.2832;
-      b.applyAxisAngle(d, an * this.sitK * pl); ax.crossVectors(b, d).normalize(); }
-    const ca = clamp((l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), -1, 1), sa = Math.sqrt(1 - ca * ca);
-    const E = A.clone().addScaledVector(d, l1 * ca).addScaledVector(b, l1 * sa);
-    for (let i = 0; i < 10 && E.y < g(E.x, E.z) + .015 * S; i++) { const r = k * .22; ax.applyAxisAngle(d, -r); b.applyAxisAngle(d, -r); E.copy(A).addScaledVector(d, l1 * ca).addScaledVector(b, l1 * sa); } // 肘・膝が地面に潜らないよう外へ逃がす
-    if (loose || (!this.free && !this.quick && Math.min(P.hy, P.cy) < .72)) { // 肘・膝の向き：すねや前腕が体を通らない角度を選ぶ
-      const cost = e => { let c = 0; for (const [a0, b0, f, m] of [[A, e, .62, .012], [A, e, 1, .013], [e, T, .35, .011], [e, T, .7, .010]]) { c7.copy(a0).lerp(b0, f); const x = this.trunkOut(c7, k, m * S, c5, null), y = this.headOut(c7, m * S, c6), z = g(c7.x, c7.z) + .012 * S - c7.y; c += Math.max(0, x) + Math.max(0, y) + Math.max(0, z); } return c; };
-      let c0 = cost(E); const sw = this.sw || (this.sw = {}); let bestA = 0; if (c0 > (loose ? .001 : .006 * S) || sw[l]) { let bc = c0; for (const an of loose ? SWA : SWB) { const b2 = c4.setFromAxisAngle(d, an), v = V().copy(b).applyQuaternion(b2), e = A.clone().addScaledVector(d, l1 * ca).addScaledVector(v, l1 * sa), c = cost(e) + Math.abs(an) * .0012 * S + Math.abs(an - (sw[l] || 0)) * .0012 * S; if (c < bc - 1e-5) { bc = c; bestA = an; } } } sw[l] = (sw[l] || 0) + (bestA - (sw[l] || 0)) * .25; if (Math.abs(sw[l]) < .01) sw[l] = 0; const sv = sw[l] * (front ? 1 : 1 - this.sitK * pl); /* お座りの後ろ脚は、ももが脇腹に沿うので開いて避けない */ if (sv) { ax.applyAxisAngle(d, sv); b.applyAxisAngle(d, sv); E.copy(A).addScaledVector(d, l1 * ca).addScaledVector(b, l1 * sa); } }
-    if (!front) { // 膝の向きが急に変わらないよう、脚の軸まわりに回る速さを抑える（座る・立つの間だけ）
-      const K = this.knee || (this.knee = {}), o0 = K[l]; if (o0 && this.sitK > .001 && !this.free) { const v = c5.copy(o0).addScaledVector(d, -o0.dot(d)); if (v.lengthSq() > .04) { v.normalize(); const an = Math.atan2(c6.crossVectors(v, b).dot(d), v.dot(b)), m = 11 * this.dt; if (Math.abs(an) > m) { b.copy(v).applyAxisAngle(d, Math.sign(an) * m); ax.crossVectors(b, d).normalize(); E.copy(A).addScaledVector(d, l1 * ca).addScaledVector(b, l1 * sa); } } }
-      (K[l] || (K[l] = V())).copy(b); }
-    const W = A.clone().addScaledVector(d, D);
-    p[B[n1]].copy(A); alignQ(q[B[n1]], AX, u1, ax, V().subVectors(E, A)); p[B[n2]].copy(E); alignQ(q[B[n2]], AX, u2, ax, V().subVectors(W, E)); p[B[n3]].copy(W);
-    if (front) { const s = B['scap' + l]; this.att('scap' + l, 'chest'); p[s].add(t2.copy(A).sub(t3.copy(R[n1]).sub(R.chest).applyQuaternion(qb).add(pb)).multiplyScalar(.45)); }
+    if (this.tip && pl < .9) this.tip(fr, this.free ? .024 * S : .014 * S, false, this.free); const fb = (this.fbk || (this.fbk = {}))[l] || (this.fbk[l] = V());
+    const u1 = t2.copy(R[n2]).sub(R[n1]).clone(), u2 = R[n3].clone().sub(R[n2]), l1 = u1.length(), l2 = u2.length(), loose = hold < .6 && !this.free, mem = (this.side || (this.side = {}))[l] || (this.side[l] = {}), J = this.arm || (this.arm = {}), st = J[l] || (J[l] = { fix: 0, lag: 0 });
+    const lo = gap(l1, l2, (front ? ROM.elbow : ROM.knee)[0]), hi = gap(l1, l2, (front ? ROM.elbow : ROM.knee)[1]), X = V(k, 0, 0).applyQuaternion(qb), A = V(), T = V(), d = V(), b = V(), ax = V(), E = V(), qf = Q(), qc = Q(); let D = 0, ca = 1, sa = 0; qc.copy((fq > .01 || pl < .5) && st.qc ? st.qc : qp);
+    const place = () => { E.copy(A).addScaledVector(d, l1 * ca).addScaledVector(b, l1 * sa); }, turn = r => { b.applyAxisAngle(d, r); place(); }, axis = () => front ? ax.crossVectors(d, b) : ax.crossVectors(b, d);
+    const cost = e => { let c = 0; for (const [a0, b0, f, m] of [[A, e, .62, .012], [A, e, 1, .013], [e, T, .35, .011], [e, T, .7, .010]]) { c7.copy(a0).lerp(b0, f); const x = this.trunkOut(c7, k, m * S, c5, null), y = this.headOut(c7, m * S, c6), z = g(c7.x, c7.z) + .012 * S - c7.y; c += Math.max(0, x) + Math.max(0, y) * (1 - mo) + Math.max(0, z); } return c; };
+    const nIt = front ? (fq > .01 ? 5 : 2) : 1;
+    for (let it = 0; it < nIt; it++) {
+      // 手首の位置は、足先の位置と手首の曲がりから決まる
+      const w1 = c7.copy(back).applyQuaternion(fq > .001 ? qc : it ? qc : qp).add(ball); if (it && fq > .01) wr.lerp(w1, .6); else wr.copy(w1); T.copy(fr).lerp(wr, pl).addScaledVector(fb, 1 - pl);
+      if (front) this.shoulder(l, T, k, 1 - Math.min(1, Math.abs(P.roll)), A, true); else A.copy(R[n1]).sub(R[par]).applyQuaternion(qb).add(pb);
+      if (loose) { if (it === 0 || fq > .01) this.freeFoot(T, A, hi * .995, k, mem, (mo > .3 ? -.004 : .013) * S, mo > .3); } else mem.n = null;
+      d.copy(T).sub(A); D = d.length(); d.divideScalar(D || 1);
+      if (front && loose) { const c0 = d.dot(X), c = soft(c0, -.64, .78); if (c !== c0) { d.addScaledVector(X, -c0).normalize().multiplyScalar(Math.sqrt(1 - c * c)).addScaledVector(X, c); } } // 腕は真横や背中側へは回らない
+      if (hold > .5 && !this.free && D < lo * 1.15) { const w = smooth(1.15, 1, D / lo); d.y -= .6 * w; d.normalize(); D = Math.max(D, lo); c5.copy(T).addScaledVector(d, -D).sub(A); A.add(c5); if (front) p[B['scap' + l]].add(c5); } // 関節が畳みきる前に、体のほうが上へ逃げる。足は床から動かさない
+      const D1 = loose ? soft(D, lo, hi) : clamp(D, lo, hi); if (D1 !== D || (front && loose)) { D = D1; T.copy(A).addScaledVector(d, D); } ca = clamp((l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), -1, 1); sa = Math.sqrt(1 - ca * ca);
+      if (front) { // 肘は蝶番。軸は体を横切るので、いつも肋骨に沿って後ろへ曲がる
+        c5.set(1, 0, 0).applyQuaternion(qb); b.crossVectors(c5, d); const el = b.length(); b.divideScalar(Math.max(el, 1e-3)); if (el < .45) { c6.set(0, -.6, -1).applyQuaternion(qb); c6.addScaledVector(d, -c6.dot(d)).normalize(); b.lerp(c6, smooth(.45, .1, el)); } b.addScaledVector(d, -b.dot(d)).normalize();
+        const ot = c6.copy(X).addScaledVector(d, -X.dot(d)).normalize(), e0 = c5.copy(b); let al = clamp(.03 - o('k') + .12 * fq, -.6, 1.2); const s1 = Math.sin(ROM.abduct), s0 = -Math.sin(ROM.adduct), dx = d.dot(X), ox = ot.dot(X), ex = e0.dot(X); for (let j = 0; j < 4; j++) { const la = ca * dx + sa * (Math.cos(al) * ex + Math.sin(al) * ox), er = la > s1 ? s1 - la : la < s0 ? s0 - la : 0; if (!er) break; al = clamp(al + er / Math.max(.12, sa * ox), -1.3, 1.4); }
+        b.copy(e0).multiplyScalar(Math.cos(al)).addScaledVector(ot, Math.sin(al)).normalize();
+      } else {
+        ax.set(1, 0, 0).applyQuaternion(qb); ax.addScaledVector(d, -ax.dot(d)); if (ax.lengthSq() < .02) ax.set(0, 0, 1).applyQuaternion(qb).addScaledVector(d, -d.z); ax.normalize().applyAxisAngle(d, -k * o('k')); b.crossVectors(ax, d).negate();
+        if (this.sitK * pl > .001) { // お座りでは膝をいつも前・上・やや外へ向ける。立ち座りの途中は外側を通って少しずつ回し、裏返らせない
+          const v = V(k * .24, .62, .72); v.addScaledVector(d, -v.dot(d)).normalize(); let an = Math.atan2(c5.crossVectors(b, v).dot(d), b.dot(v)); if (Math.abs(an) > 1.9 && c6.copy(b).applyAxisAngle(d, an / 2).x * k < 0) an -= Math.sign(an) * 6.2832;
+          b.applyAxisAngle(d, an * this.sitK * pl); } }
+      place();
+      for (let i = 0; i < 10 && E.y < g(E.x, E.z) + .015 * S; i++) turn(-k * .22); // 肘・膝が地面に潜らないよう外へ逃がす
+      if (loose || (!this.free && !this.quick && Math.min(P.hy, P.cy) < .72)) { // 肘・膝の向き：すねや前腕が体を通らない角度を選ぶ
+        const c0 = it ? 0 : cost(E), sw = this.sw || (this.sw = {}); if (!it) { let bestA = 0; if (c0 > (loose ? .001 : .006 * S) || sw[l]) { let bc = c0; for (const an of loose ? SWA : SWB) { const v = V().copy(b).applyAxisAngle(d, an), e = A.clone().addScaledVector(d, l1 * ca).addScaledVector(v, l1 * sa), c = cost(e) + Math.abs(an) * .0012 * S + Math.abs(an - (sw[l] || 0)) * .0012 * S; if (c < bc - 1e-5) { bc = c; bestA = an; } } } sw[l] = (sw[l] || 0) + (bestA - (sw[l] || 0)) * .25; if (Math.abs(sw[l]) < .01) sw[l] = 0; } const sv = sw[l] * (front ? 1 : 1 - this.sitK * pl); /* お座りの後ろ脚は、ももが脇腹に沿うので開いて避けない */ if (sv) turn(sv); }
+      if (!front && hold > .5) for (let i = 0; i < 8; i++) { // かかとは、すねと足の甲がくっつくほどは折れない。足りなければ膝を外へ逃がす
+        if (c5.subVectors(E, T).angleTo(c6.copy(back).negate().applyQuaternion(qp)) > ROM.hock[0] + .03) break; turn(k * .13); }
+      { // 肘・膝の向きは筋肉の速さでしか回らない
+        const o0 = st.b; if (o0 && this.dt > 0 && !this.free && (front || this.sitK > .001 || loose || Math.min(P.hy, P.cy) < .72)) { const v = c5.copy(o0).addScaledVector(d, -o0.dot(d)); if (v.lengthSq() > .04) { v.normalize(); const an = Math.atan2(c6.crossVectors(v, b).dot(d), v.dot(b)), m = (front ? 9 : 11) * this.dt; if (Math.abs(an) > m) for (let i = m; ; i += .15) { const e = Math.min(i, Math.abs(an)); b.copy(v).applyAxisAngle(d, Math.sign(an) * e); place(); if (e >= Math.abs(an) || E.y > g(E.x, E.z) + .012 * S) break; } } } }
+      axis(); alignQ(q[B[n1]], AX, u1, ax, c5.subVectors(E, A)); alignQ(q[B[n2]], AX, u2, ax, c6.subVectors(T, E)); qf.copy(q[B[n2]]);
+      if (!front) break;
+      { const an = c5.copy(p[B['scap' + l]]).sub(A).angleTo(c6.copy(E).sub(A)), [x0, x1] = ROM.shoulder, er = an < x0 ? an - x0 : an > x1 ? an - x1 : 0; st.fix = clamp(st.fix * (it ? 1 : .9) + er * .4, -.5, .5); } // 上腕が限界まで回ったら、肩甲骨がゆずる
+      // 手首：接地した足は地面に、浮いた足は前腕から下がる。どちらも関節の範囲の中で
+      const fold = smooth(1.7, .6, Math.acos(clamp((l1 * l1 + l2 * l2 - D * D) / (2 * l1 * l2), -1, 1)));
+      let f = 2 * Math.atan2(c4.copy(qf).invert().multiply(qp).x, c4.w); f -= 6.2832 * Math.round(f / 6.2832); const f1 = clamp(f, -ROM.wristBack, lerp(ROM.wristPalm, ROM.wristTuck, tk)); if (f1 !== f) qc.copy(qp).multiply(c4.setFromAxisAngle(AX, f1 - f)); else qc.copy(qp);
+      if (fq > .001 || pl < .999) { const ff = pl < .5 ? a : .22 + .38 * fold - o('n'); c4.copy(qf).multiply(q3.setFromAxisAngle(c5.copy(u2).normalize(), -k * soft(o('r'), -ROM.supinate, ROM.supinate) * .8)).multiply(q3.setFromAxisAngle(AX, soft(ff + st.lag, -ROM.wristBackFree, ROM.wristPalm))); qc.slerp(c4, Math.max(fq, 1 - pl)); if (it === 0 && st.qc) qc.slerp(st.qc, .6); }
+      if (f1 === f && fq < .01) break;
+    }
+    (st.b || (st.b = V())).copy(b); p[B[n1]].copy(A); p[B[n2]].copy(E); p[B[n3]].copy(T); const W = T;
+    if (front) { if (this.dt > 0) { const vy = st.y == null ? 0 : (T.y - st.y) / this.dt; st.lag += (clamp(vy / S * -.9, -.45, .32) * Math.max(fq, 1 - pl) - st.lag) * (1 - Math.exp(-this.dt * 12)); st.y = T.y; } q[B[n3]].copy(qc); (st.qc || (st.qc = Q())).copy(qc); } // 手首は、速い前腕の動きに遅れて付いてくる
+    else { const w = Math.max(fq, 1 - pl); if (w > .001) this.hang(P, l, k, w, pl, A, qb, ball, fr, u1, u2, qp, st, cost, mem); else { q[B[n3]].copy(qp); st.h = null; } }
     // 足先
-    const qf = q[B[n2]].clone().multiply(q2.setFromAxisAngle(AX, a)); q[B[n3]].copy(qf).slerp(qp, pl);
-    const bp = R[nb].clone().sub(R[n3]).applyQuaternion(q[B[n3]]).add(W), tq = q[B[n3]].clone().slerp(this.slope, pl * .92); if (loose) { c7.set(0, 0, .016 * S).applyQuaternion(tq).add(bp); const m = .010 * S; let e = 0; c6.set(0, 0, 0); if (!this.tuck && this.headOut(c7, m, c5) > 0) c6.add(c5); if (this.trunkOut(c7, k, m, c5, null) > 0) c6.add(c5); fb.addScaledVector(c6, .5); if (c6.lengthSq() < 1e-9) fb.multiplyScalar(.93); if (fb.length() > .07 * S) fb.setLength(.07 * S); } else fb.multiplyScalar(.8);
+    const Wp = p[B[n3]], bp = back.negate().clone().applyQuaternion(q[B[n3]]).add(Wp), tq = Q(); if (hold < .5 && !this.free) { const v = c7.set(0, 0, .017 * S).add(back).applyQuaternion(q[B[n3]]), y = g(Wp.x + v.x, Wp.z + v.z) + .009 * S - Wp.y, L = v.length(), hz = Math.hypot(v.x, v.z); if (v.y < y && hz > 1e-4) { const an = Math.min(1.4, Math.asin(clamp(y / L, -1, 1)) - Math.asin(clamp(v.y / L, -1, 1))); q[B[n3]].premultiply(c4.setFromAxisAngle(c5.set(-v.z / hz, 0, v.x / hz), an)); bp.copy(back).applyQuaternion(q[B[n3]]).add(Wp); } } /* 投げ出した足先が床に潜らない */ tq.copy(q[B[n3]]).slerp(this.slope, hold * .92 * (1 - tk)); if (loose) { c7.set(0, 0, .016 * S).applyQuaternion(tq).add(bp); const m = .010 * S; let e = 0; c6.set(0, 0, 0); if (!this.tuck && mo < .3 && this.headOut(c7, m, c5) > 0) c6.add(c5); if (this.trunkOut(c7, k, m, c5, null) > 0) c6.add(c5); fb.addScaledVector(c6, .5); if (c6.lengthSq() < 1e-9) fb.multiplyScalar(.93); if (fb.length() > .07 * S) fb.setLength(.07 * S); } else fb.multiplyScalar(.8);
     for (let i = 0; i < 4; i++) {
       const tn = 'toe' + l + i, cn = 'claw' + l + i, ti = B[tn], ci = B[cn], w = i - 1.5;
       p[ti].copy(R[tn]).sub(R[nb]).applyQuaternion(tq).add(bp); q[ti].copy(tq).multiply(q2.setFromAxisAngle(AY, w * .22 * o('s'))).multiply(q2.setFromAxisAngle(AX, o('c')));
       const cl = o('cl'); p[ci].copy(R[cn]).sub(R[tn]).add(t2.set(0, (.0012 + .0012 * (1 - cl)) * S, -.0072 * S * (1 - cl))).applyQuaternion(q[ti]).add(p[ti]); q[ci].copy(q[ti]).multiply(q2.setFromAxisAngle(AX, cl * .35 - .2));
     }
   }
+
+  // 力を抜いた後ろ脚：膝とかかとは腱でつながり、ひとつの曲がり具合で脚全体の形が決まる。足先に届く曲がり具合をさがし、脚を行き先へ向ける
+  hang(P, l, k, w, pl, A, qb, ball, fr, u1, u2, qp, st, cost, mem) { const { R, S, p, q, g } = this, B = BI, n1 = 'fem' + l, n2 = 'tib' + l, n3 = 'paw' + l, u3 = V().copy(R['ball' + l]).sub(R[n3]), l1 = u1.length(), l2 = u2.length(), l3 = u3.length(), K0 = P[l + 'k'], ext = P[l + 'a'] * (pl < .5 ? .55 : 0) + P[l + 'n'];
+    const T = V().copy(R['ball' + l]).add(c5.set(k * P[l + 'x'] * S, P[l + 'y'] * S, P[l + 'z'] * S)).sub(R.pelvis).applyQuaternion(qb).add(p[B.pelvis]).lerp(ball, pl); T.y = Math.max(T.y, g(T.x, T.z) + .010 * S); if (this.tip) this.tip(T, .014 * S, false, this.free);
+    const fold = x => { const e = clamp(x * .92 + .22 + ext, ROM.hock[0] + .07, ROM.hock[1] - .07), a = x - Math.PI, b = a + Math.PI - e, hx = l1 + l2 * Math.cos(a), hy = l2 * Math.sin(a), fx = hx + l3 * Math.cos(b), fy = hy + l3 * Math.sin(b); return [hx, hy, fx, fy, Math.hypot(fx, fy)]; };
+    const x0 = ROM.knee[0] + .02, x1 = ROM.knee[1] - .02, far = fold(x1)[4]; if (!this.free) this.freeFoot(T, A, far * .995, k, mem, .012 * S); const d = V().subVectors(T, A), D = d.length() || 1e-6; d.divideScalar(D); let lo = x0, hi = x1; for (let z = 0; z < 16; z++) { const m = (lo + hi) / 2; if (fold(m)[4] < D) lo = m; else hi = m; } const G = fold((lo + hi) / 2), f = Math.atan2(G[3], G[2]), ht = Math.atan2(G[1], G[0]), hr = Math.hypot(G[0], G[1]);
+    const XX = V(1, 0, 0).applyQuaternion(qb), hc = V().crossVectors(d, XX), v = V(0, .25, 1).applyQuaternion(qb).normalize(); { const L = hc.length(); v.lerp(hc.divideScalar(L || 1), smooth(.1, .4, L)); } v.addScaledVector(XX, k * (.22 + K0)); v.addScaledVector(d, -v.dot(d)).normalize();
+    const at = (r, x, o) => o.copy(A).addScaledVector(d, r * Math.cos(x - f)).addScaledVector(v, r * Math.sin(x - f)), Kn = V(), Hk = V(), pt = V(), v0 = V().copy(v);
+    const bad = () => { at(l1, 0, Kn); at(hr, ht, Hk); let c = Math.max(0, g(Kn.x, Kn.z) + .013 * S - Kn.y) * 2 + Math.max(0, g(Hk.x, Hk.z) + .009 * S - Hk.y) * 2; for (const [a, b, t, m] of [[A, Kn, .62, .010], [A, Kn, 1, .012], [Kn, Hk, .5, .010], [Kn, Hk, 1, .009]]) { pt.copy(a).lerp(b, t); c += Math.max(0, this.trunkOut(pt, k, m * S, c5, null)) + Math.max(0, this.headOut(pt, m * S, c6)); } return c; };
+    if (!this.free) { let bc = bad(), ba = 0; if (bc > .0008 || st.hs) for (const an of SWA) { v.copy(v0).applyAxisAngle(d, an); const c = bad() + Math.abs(an) * .0012 * S + Math.abs(an - (st.hs || 0)) * .0012 * S; if (c < bc - 1e-5) { bc = c; ba = an; } } st.hs = (st.hs || 0) + (ba - (st.hs || 0)) * .25; if (Math.abs(st.hs) < .01) st.hs = 0; v.copy(v0).applyAxisAngle(d, st.hs); }
+    if (st.h && this.dt > 0) { const u = c5.copy(st.h).addScaledVector(d, -st.h.dot(d)); if (u.lengthSq() > .02) { u.normalize(); const an = Math.atan2(c6.crossVectors(u, v).dot(d), u.dot(v)), m = 8 * this.dt; if (Math.abs(an) > m) v.copy(u).applyAxisAngle(d, Math.sign(an) * m); } } (st.h || (st.h = V())).copy(v);
+    at(l1, 0, Kn); at(hr, ht, Hk); const F = at(G[4], f, V()), ax = V().crossVectors(v, d).normalize(), a = Q(), q0 = q[B[n1]], q1_ = q[B[n2]], q2_ = q[B[n3]].copy(qp);
+    alignQ(a, AX, u1, ax, c5.subVectors(Kn, A)); q0.slerp(a, w); alignQ(a, AX, u2, ax, c5.subVectors(Hk, Kn)); q1_.slerp(a, w); alignQ(a, AX, u3, ax, c5.subVectors(F, Hk)); q2_.slerp(a, w);
+    p[B[n2]].copy(u1).applyQuaternion(q0).add(A); p[B[n3]].copy(u2).applyQuaternion(q1_).add(p[B[n2]]); }
 }
