@@ -254,7 +254,7 @@ export function partGeometry(cat, sh) {
   const ball = (c, r, col, mat, bone, seg = 20, tw = 0) => grid((u, v) => { const a = u * TAU, b = v * Math.PI, x = Math.sin(b) * Math.cos(a) * r[0], y = Math.cos(b) * r[1], z = -Math.sin(b) * Math.sin(a) * r[2]; return [c[0] + x * Math.cos(tw) + z * Math.sin(tw), c[1] + y, c[2] - x * Math.sin(tw) + z * Math.cos(tw)]; }, seg, seg * .7 | 0, col, mat, bone);
   const nose = srgb(cat.nose), pad = srgb(cat.pad), fl = cat.body.flat;
   // 鼻：体表へ投影した三角形の革
-  const march = (x, y) => { let z = J.head[2] + 110 * hk; for (let i = 0; i < 60; i++) { const d = sdf(x, y, z); if (d < 2e-5) break; z -= Math.max(d * .8, 2e-5); } return z; };
+  let zl = 1e9; const march = (x, y) => { let z = Math.min(J.head[2] + 110 * hk, zl + 9 * hk); for (let i = 0; i < 60; i++) { const d = sdf(x, y, z); if (d < 2e-5) break; z -= Math.max(d * .8, 2e-5); } zl = z; return z; };
   const ny = 1.0 + my + fl * 1.6, nw = (6.2 + fl * .8) * cat.body.noseW;
   grid((u, v) => {
     const a = u * TAU, r = v, ca = Math.cos(a), sa = Math.sin(a); // 逆三角形の輪郭
@@ -262,7 +262,7 @@ export function partGeometry(cat, sh) {
     let z = (march(x * hk, J.head[1] + y * hk) - J.head[2]) / hk + 1.5 * Math.pow(1 - Math.pow(r, 4), .6) - .5;
     const nx = Math.abs(x) - 3.3, nyy = y - ny + .9 + (Math.abs(x) - 3.3) * -.35, h = Math.exp(-((nx / 1.45) ** 2) - (nyy / .95) ** 2); z -= h * 2.6; z -= .7 * Math.exp(-((x / .4) ** 2)) * smooth(ny + 1, ny - 2, y);
     return hp(x, y, z);
-  }, 72, 26, (u, v, q) => { const x = q[0] / hk, y = (q[1] - J.head[1]) / hk, h = Math.exp(-(((Math.abs(x) - 3.3) / 1.5) ** 2) - ((y - ny + .9 - (Math.abs(x) - 3.3) * .35) / 1.0) ** 2); return nose.map(c => c * (1 - .93 * h) * (.9 + .1 * v)); }, [.42, .55], BI.head);
+  }, 52, 20, (u, v, q) => { const x = q[0] / hk, y = (q[1] - J.head[1]) / hk, h = Math.exp(-(((Math.abs(x) - 3.3) / 1.5) ** 2) - ((y - ny + .9 - (Math.abs(x) - 3.3) * .35) / 1.0) ** 2); return nose.map(c => c * (1 - .93 * h) * (.9 + .1 * v)); }, [.42, .55], BI.head);
   for (const f of ['FL', 'FR', 'BL', 'BR']) {
     const k = f[1] === 'L' ? 1 : -1, q = J['ball' + f], pw = S * (f[0] === 'F' ? 1 : .9), jit = () => .92 + R() * .16, bone = BI['paw' + f];
     // 掌球（三つ葉形）と指球
@@ -302,14 +302,16 @@ export class CatView {
     this.bones = BONES.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; b.matrixWorldAutoUpdate = false; return b; });
     this.skel = new THREE.Skeleton(this.bones, this.rig.pos.map(p => new THREE.Matrix4().makeTranslation(-p[0], -p[1], -p[2])));
     this.group = new THREE.Group(); scene.add(this.group); this.lods = []; this.cur = -1;
-    this.eye = this.mesh(eyeGeometry(cat, this.shape), this.mats.eye); this.part = this.mesh(partGeometry(cat, this.shape), this.mats.part);
+    this.eye = this.part = null; this.far = false;
     this.reset();
   }
   reset() { this.rig.pos.forEach((p, i) => this.bones[i].matrixWorld.makeTranslation(p[0], p[1], p[2])); }
   mesh(g, m, cast = false) {
     const s = new THREE.SkinnedMesh(g, m); s.bindMode = 'detached'; s.bind(this.skel, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = cast; s.receiveShadow = false; this.group.add(s); return s;
   }
-  setLod(l, data) {
+  // 目は最初に、鼻・肉球・爪・歯は近くで見る時に作る
+  ensure(part) { if (!this.eye) { this.eye = this.mesh(eyeGeometry(this.cat, this.shape), this.mats.eye); this.eye.visible = this.best(0) >= 0; } if (part && !this.part) { this.part = this.mesh(partGeometry(this.cat, this.shape), this.mats.part); this.part.visible = this.eye.visible && !this.far; return true; } return false; }
+  setLod(l, data) { this.ensure(false); if (!this.under) this.under = underside(data, this.rig);
     if (this.lods[l]) this.dropLod(l);
     const g = furGeometry(data), n = [QUALITY.shells, Math.round(QUALITY.shells * .55), 5][l], o = { g, base: this.mesh(g, this.mats.base, true) };
     o.base.customDepthMaterial = depthMat; o.shell = this.mesh(shellGeometry(g, n), this.mats.shell); o.shell.renderOrder = 1;
@@ -318,7 +320,22 @@ export class CatView {
   }
   dropLod(l) { const o = this.lods[l]; if (!o) return; for (const k of ['base', 'shell', 'hair']) if (o[k]) { this.group.remove(o[k]); o[k].geometry.dispose(); } this.lods[l] = null; if (this.cur === l) this.cur = -1; }
   best(l) { for (let i = l; i < 3; i++) if (this.lods[i]) return i; for (let i = l; i >= 0; i--) if (this.lods[i]) return i; return -1; }
-  show(l) { const b = this.best(l); this.cur = l; this.lods.forEach((o, i) => { if (o) for (const k of ['base', 'shell', 'hair']) if (o[k]) o[k].visible = i === b; }); this.eye.visible = this.part.visible = b >= 0; }
+  show(l) { const b = this.best(l); this.cur = l; this.lods.forEach((o, i) => { if (o) for (const k of ['base', 'shell', 'hair']) if (o[k]) o[k].visible = i === b && !(this.far && k !== 'base'); }); if (this.eye) this.eye.visible = b >= 0; if (this.part) this.part.visible = b >= 0 && !this.far; }
   setShells(f) { this.lods.forEach((o, l) => { if (!o) return; const n = Math.max(4, Math.round([QUALITY.shells, QUALITY.shells * .55, 5][l] * f)); o.shell.geometry.instanceCount = n; const a = o.shell.geometry.attributes.sh; for (let i = 0; i < a.count; i++) a.array[i] = Math.pow(Math.min(1, (i + 1) / n), .92); a.needsUpdate = true; }); }
+}
+// 体のすぐ下にできる、やわらかい接地影
+let blobTex; const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+export function groundShade(v, a, dt) {
+  if (!v.blob) { if (!blobTex) { const N = 64, d = new Uint8Array(N * N * 4); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const r = Math.hypot((i + .5) / N * 2 - 1, (j + .5) / N * 2 - 1); d[(j * N + i) * 4 + 3] = 255 * Math.pow(smooth(1, .15, r), 1.35); } blobTex = new THREE.DataTexture(d, N, N); blobTex.magFilter = blobTex.minFilter = THREE.LinearFilter; blobTex.needsUpdate = true; }
+    v.blob = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({ map: blobTex, color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, fog: false, toneMapped: false })); v.blob.renderOrder = -1; v.scene.add(v.blob); }
+  const b = v.blob, on = v.group.visible && !v.far && a.d < 28 && !a.air && a.solved && !!v.eye; b.visible = on; if (!on) return; const s = a.s, p = s.p, c = p[BI.chest], h = p[BI.pelvis], y = Math.min(c.y, h.y) / a.S, near = smooth(.20, .07, y), mz = (c.z + h.z) / 2, mx = (c.x + h.x) / 2, L = Math.abs(c.z - h.z) + .17 * a.S, W = s.halfW * 2 * (1.5 + .3 * near) + Math.abs(c.x - h.x); let w = W, l = L; const q = a.plat; if (q) { const X = Math.min(q.x1 - q.x0, 9), Z = Math.min(q.z1 - q.z0, 9), k = Math.abs(Math.sin(a.yaw)); w = Math.min(w, lerp(X, Z, k)); l = Math.min(l, lerp(Z, X, k)); }
+  const cs = Math.cos(a.yaw), sn = Math.sin(a.yaw); b.position.set(a.pos.x + mx * cs + mz * sn, a.pos.y + .006, a.pos.z - mx * sn + mz * cs); b.quaternion.setFromAxisAngle(b.up, a.yaw).multiply(s.slope); b.scale.set(w, 1, l); b.material.opacity = (.26 + .52 * near) * smooth(28, 18, a.d) * Math.max(0, 1 - (a.hop || 0) * 6);
+}
+// 体の下側の皮膚の点を数十個ひろい、寝そべった時に床へぴったり着ける基準にする
+function underside(d, rig) {
+  const out = [[], []], set = [[BI.chest, BI.sp1], [BI.sp2, BI.sp3, BI.pelvis, BI.belly]], n = d.pos.length / 3, bin = [new Map(), new Map()];
+  for (let i = 0; i < n; i++) { let m = 0, b = 0; for (let j = 0; j < 4; j++) if (d.sw[i * 4 + j] > m) { m = d.sw[i * 4 + j]; b = d.si[i * 4 + j]; } const s = set[0].includes(b) ? 0 : set[1].includes(b) ? 1 : -1; if (s < 0) continue; const z = Math.floor(d.pos[i * 3 + 2] / (.022 * rig.S)), l = bin[s].get(z) || bin[s].set(z, []).get(z); l.push(i); }
+  for (const s of [0, 1]) for (const l of bin[s].values()) { l.sort((a, b) => d.pos[a * 3 + 1] - d.pos[b * 3 + 1]); for (const i of [l[0], l[Math.min(l.length - 1, 5)]]) { const w = []; let t = 0; for (let j = 0; j < 4; j++) t += d.sw[i * 4 + j]; for (let j = 0; j < 4; j++) if (d.sw[i * 4 + j]) { const b = d.si[i * 4 + j], p = rig.pos[b]; w.push([b, d.sw[i * 4 + j] / t, d.pos[i * 3] - p[0], d.pos[i * 3 + 1] - p[1], d.pos[i * 3 + 2] - p[2]]); } out[s].push(w); } }
+  return out;
 }
 const depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });

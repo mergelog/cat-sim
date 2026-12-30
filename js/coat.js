@@ -6,7 +6,14 @@ export function makeCoat(cat, sh) {
   const base = srgb(c.base), dark = srgb(c.dark), light = srgb(c.light ?? c.base), org = srgb(c.orange ?? 0xc27232), orgD = org.map((v, i) => v * [.55, .42, .35][i]), white = srgb(0xf6f1e8);
   const v = [R(), R(), R(), R(), R()], f = 1 / S;
   const flankZ = (J.sp2[2] + J.sp1[2]) / 2 * f, backY = J.sp2[1] * f + .024, flankY = backY - .058, bellyY = backY - .112;
-  const ex = rig.ex, ey = rig.ey, ez = rig.ez, my = sh.my, mz = sh.mz, sw = c.width ?? 1, sc = c.contrast ?? .86;
+  const ex = rig.ex, ey = rig.ey, ez = rig.ez, my = sh.my, mz = sh.mz, sw = c.width ?? 1, sc = (c.contrast ?? .86) * .94;
+
+  // 縞は一本ずつ決める：位置・太さ・傾き・曲がり・長さ・途切れが、左右でも個体でも違う
+  const broad = c.kind === 'classic', zA = J.pelvis[2] * f - .060, zB = J.neck1[2] * f + .012, L = [], legs = [], rings = [];
+  for (const sd of [0, 1]) { const l = []; for (let z = zA + R() * .015; z < zB;) { const g = (broad ? .030 : .0165) * (.62 + 1.05 * R() * R() + .35 * R()); l.push({ z: z + g / 2, w: g * (.27 + .17 * R()) * sw, tilt: (R() - .5) * .55 + .16, cur: (R() - .5) * 5, y0: backY - R() * R() * .020, y1: bellyY + .012 + R() * R() * .055, gap: bellyY + .03 + R() * .075, gw: R() < .62 ? .003 + R() * .011 : 0, a: .74 + .26 * R(), fk: R() < .34 ? (R() - .5) * .022 : 0, ph: R() * 40 }); z += g; } L.push(l); }
+  for (let i = 0; i < 4; i++) { const l = []; for (let t = .12 + R() * .10; t < .92; t += .085 + R() * .115) l.push({ t, w: .017 + R() * .024, a: .60 + .40 * R(), an: R() * TAU, wd: 1.2 + R() * 2.2, sl: (R() - .5) * .05 }); legs.push(l); }
+  for (let t = .06 + R() * .05; t < .84; t += .060 + R() * .075) rings.push({ t, w: .013 + R() * .021, a: .55 + .45 * R(), sl: (R() - .5) * .04 });
+  const spine = [R() * 9, R() * 9, .0065 + R() * .003, .015 + R() * .004];
 
   return (X, Y, Z, I) => {
     const x = X * f, y = Y * f, z = Z * f, ax = Math.abs(x), hx = I.hx, hy = I.hy, hz = I.hz, ahx = Math.abs(hx);
@@ -22,11 +29,15 @@ export function makeCoat(cat, sh) {
       const bx = ahx - ex - 8.5, l1 = Math.abs(hy - ey - 1 + bx * .22 + j); if (bx > 0) d = Math.max(d, smooth(2.4, 1.0, l1) * smooth(0, 3, bx));
       const l2 = Math.abs(hy - ey + 13 + bx * .10 + j * 1.3); if (ahx > ex - 1) d = Math.max(d, .85 * smooth(2.6, 1.0, l2) * smooth(ex - 1, ex + 6, ahx) * smooth(0, 12, hz));
       const l3 = Math.abs(hy - ey + 23 - (ahx - ex) * .2 + j * 1.3); if (ahx > ex) d = Math.max(d, .6 * smooth(2.4, 1.0, l3) * smooth(ex, ex + 7, ahx) * smooth(0, 12, hz));
-      if (hz < 16) d = Math.max(d, stripe(hz * .40 + j, .55) * .7);
+      { const bk = smooth(-.25, .25, noise3(hx * .11, hy * .07, hz * .09, s + 15)); d *= lerp(1, bk, smooth(26, 8, hz)); if (hz < 14 && ahx > 14) d = Math.max(d, stripe(hz * .33 + hy * .06 + j * 1.6 + (hx > 0 ? v[0] : v[1]) * 6, .5) * .55 * bk); }
       return d * (.75 + .25 * n2);
     };
-    const bands = (k) => limb * stripe(lt * 26 * k + n1 * 4 + (x > 0 ? v[0] : v[1]) * 6, .60) * smooth(1.0, .9, lt);
-    const tailRing = () => tail * Math.max(stripe(tt * 40 + n1 * 1.5, .75), smooth(.86, .93, tt));
+    const bands = () => { if (limb < .02) return 0; const fr = z > (J.sp3[2] * f), l = legs[(x > 0 ? 0 : 1) + (fr ? 0 : 2)], cx = Math.abs(fr ? J.pawFL[0] : J.pawBL[0]) * f, cz = (fr ? J.pawFL[2] : J.pawBL[2]) * f, an = Math.atan2(ax - cx, z - cz); let d = 0; for (const q of l) { const e = Math.abs(lt - q.t - q.sl * Math.sin(an) - n1 * .030), w = q.w * (1 + n2 * .7); if (e > w * 1.7) continue; let da = Math.abs(an - q.an); da = Math.min(da, TAU - da); d = Math.max(d, q.a * smooth(w * 1.6, w * .45, e) * (.30 + .70 * smooth(q.wd + .5, q.wd - .5, da + n2 * .6))); } return d * limb * smooth(1.0, .88, lt); };
+    const tailRing = () => { if (tail < .02) return 0; let d = smooth(.84, .92, tt + n1 * .03); for (const q of rings) { const e = Math.abs(tt - q.t - q.sl * (y > J.t0[1] * f ? 1 : -1) * .5 - n1 * .022), w = q.w * (1 + n2 * .6); d = Math.max(d, q.a * smooth(w * 1.6, w * .5, e)); } return tail * Math.max(d, .35 * smooth(.35, .75, n1 + .4)); };
+    // 体の縞。低い周波のゆらぎで蛇行し、ところどころ薄れ、斑点に切れる
+    const flank = () => { const wv = fbm3(x * 9 + 3, y * 13, z * 11, s + 41, 2), fd = smooth(-.46, .02, fbm3(x * 26 + 9, y * 34, z * 26, s + 61, 2)), dy = y - flankY; let d = 0; for (const q of L[x > 0 ? 0 : 1]) { const zz = q.z + q.tilt * dy + q.cur * dy * dy + wv * .013 + n1 * .0045 + (q.fk ? q.fk * smooth(-.004, .040, dy) * Math.sign(noise3(q.ph, x * 30, 0, s)) : 0), e = Math.abs(z - zz); if (e > q.w * 2) continue; const tp = smooth(q.y1 - .024, q.y1 + .016, y) * smooth(q.y0 + .014, q.y0 - .006, y), w = q.w * (.45 + .55 * tp) * (1 + n2 * .6); let a = q.a * tp * smooth(w * 1.75, w * .5, e); if (q.gw) a *= 1 - .9 * smooth(q.gw * 1.6, q.gw * .5, Math.abs(y - q.gap + n1 * .010)); d = Math.max(d, a); } return Math.min(1, d * lerp(.46, 1.12, fd)); };
+    // 背すじ：一本の太い線と、途切れがちな左右の線
+    const back = () => { const b = smooth(backY - .034, backY - .010, y); if (b <= 0) return 0; const m = noise3(0, spine[0], z * 24, s) * .0035 + n2 * .0022, k1 = smooth(-.35, .1, noise3(2, spine[1], z * 34, s) + n1 * .4), xs = x > 0 ? 7 : 3, k2 = smooth(.02, .42, noise3(xs, spine[0], z * 27, s) + n1 * .5), o2 = spine[3] + noise3(xs, spine[1], z * 21, s) * .006; return b * Math.max(smooth(spine[2] * 1.5, spine[2] * .45, Math.abs(x + m)) * lerp(.55, 1, k1), .80 * k2 * smooth(.0052, .0014, Math.abs(ax - o2 + m))); };
     let k = 0, tick = .55, col;
     const A = 1 - limb - tail;
     if (c.kind === 'solid') { col = mix3(base, light, clamp(.18 + n2 * .35 + under * .25)); if (c.base > 0x808080) col = mix3(base, dark, clamp(.2 + n1 * .5)); tick = c.tip ?? .12; }
@@ -34,18 +45,12 @@ export function makeCoat(cat, sh) {
       let d = 0;
       if (head) d = I.ear ? (I.ear === 2 ? .75 - .6 * smooth(.5, .0, Math.abs(I.earV - .35) * 2 + Math.abs(I.earU) * .7) : .1) : faceTabby();
       else if (c.kind === 'mackerel') {
-        const w = z + n1 * .016 + (y - flankY) * .12 * Math.sin(z * 14 + v[1] * 6) + (v[2] - .5) * .01 + n3 * .0009, per = .0215 * (1 + .25 * v[3]);
-        const brk = smooth(-.30, .12, fbm3(x * 30 + 9, y * 46, z * 30, s + 61, 2) + .10); // 途切れて斑点になる
-        d = stripe(w * TAU / per + n2 * .8, .50 * sw + n1 * .25) * smooth(bellyY - .004, bellyY + .040, y) * lerp(.25, 1, brk);
-        d = Math.max(d, smooth(.0080, .0030, ax + n2 * .003 + Math.abs(n3) * .001) * smooth(backY - .03, backY - .008, y) * .95, .75 * smooth(.0024, .001, Math.abs(ax - .015 + n1 * .006)) * smooth(backY - .03, backY - .01, y));
+        d = Math.max(flank(), back());
       } else if (c.kind === 'classic') {
         // 脇腹の渦（ブルズアイ）と背の三本線
-        const dx = (z - flankZ + .012) / 1.25, dyy = (y - flankY + .012), r = Math.hypot(dx, dyy * 1.05) + n1 * .012;
-        const q = r * 2 * Math.PI / .036;
-        const spiral = smooth(.32, .6, Math.cos(q + .35 * Math.atan2(dyy, dx)) * .5 + .5) * smooth(.064, .050, r) ;
-        const shoulder = stripe((z + (y - flankY) * .5 + n1 * .03) * 2 * Math.PI / .046, .62) * smooth(.050, .064, r);
-        d = Math.max(spiral, shoulder) * smooth(bellyY, bellyY + .03, y);
-        const bk = smooth(backY - .036, backY - .014, y); d = Math.max(d * (1 - bk * .7), bk * stripe(ax * 2 * Math.PI / .017 + n1, .6));
+        const wv = fbm3(x * 10 + 5, y * 14, z * 12, s + 43, 3), sg = x > 0 ? v[0] : v[4], dx = (z - flankZ + .006 + sg * .016) / (1.15 + .4 * sg) + wv * .022, dyy = (y - flankY + .010) * (1 + .3 * v[1]) + n1 * .012, r = Math.hypot(dx, dyy), an = Math.atan2(dyy, dx);
+        const rg = .034 + .008 * Math.sin(an + sg * 6) + wv * .010, open = smooth(-.75, -.2, Math.cos(an - sg * 6.2) + n1 * .5), eye = smooth(.016, .008, r + n2 * .004), ring = smooth(.0120, .0055, Math.abs(r - rg) + n2 * .003) * open;
+        d = Math.max(eye, ring, flank() * smooth(.044, .056, r + n1 * .01)) * smooth(bellyY - .002, bellyY + .034, y); d = Math.max(d * (1 - .5 * smooth(backY - .03, backY - .014, y)), back());
       } else if (c.kind === 'rosette') {
         const q = cell3(x * 43 + n1 * .5, y * 46, z * 33 + n1 * .5, s), e = q[1] - q[0];
         const ring = smooth(.10, .20, e) * smooth(.62, .42, e), core = smooth(.45, .8, e);
@@ -54,7 +59,7 @@ export function makeCoat(cat, sh) {
         const sp = smooth(backY - .012, backY, y) * smooth(.012, .006, ax); d = Math.max(d, sp * .85);
       } else { d = .16 + .5 * smooth(backY - .03, backY, y) * smooth(.02, .006, ax); tick = 1; }
       if (!head) {
-        const lb = c.kind === 'ticked' ? .25 : c.kind === 'rosette' ? smooth(.18, .30, cell3(x * 62, y * 62, z * 62, s + 3)[1] - cell3(x * 62, y * 62, z * 62, s + 3)[0]) * limb * smooth(1, .9, lt) : bands(1);
+        const lb = c.kind === 'ticked' ? .25 : c.kind === 'rosette' ? smooth(.18, .30, cell3(x * 62, y * 62, z * 62, s + 3)[1] - cell3(x * 62, y * 62, z * 62, s + 3)[0]) * limb * smooth(1, .9, lt) : bands();
         d = d * A + Math.max(lb * (c.kind === 'ticked' ? limb : 1), c.kind === 'ticked' ? tail * smooth(.75, .9, tt) : tailRing());
       }
       col = col ?? mix3(base, light, clamp(under * .9 + (head ? smooth(my, -14 + my, hy) * smooth(26, 50, hz) * .95 : 0) + n2 * .18 + limb * .12));

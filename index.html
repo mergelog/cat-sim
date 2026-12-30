@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>猫の一日</title>
-<meta name="description" content="顔も体つきも違う22匹の猫が、森・山・港町・砂浜・川辺を歩き回る一日を眺める3Dシミュレーション。猫どうしに好き嫌いがあり、100種以上の仕草を見せます。">
+<meta name="description" content="顔も体つきも違う22匹（設定で200匹まで）の猫が、森・山・港町・砂浜・川辺を歩き回る一日を眺める3Dシミュレーション。猫どうしに好き嫌いがあり、100種以上の仕草を見せます。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="猫の一日">
-<meta property="og:description" content="顔も体つきも違う22匹の猫が、森・山・港町・砂浜・川辺を歩き回る一日を眺める3Dシミュレーション。猫どうしに好き嫌いがあり、100種以上の仕草を見せます。">
+<meta property="og:description" content="顔も体つきも違う22匹（設定で200匹まで）の猫が、森・山・港町・砂浜・川辺を歩き回る一日を眺める3Dシミュレーション。猫どうしに好き嫌いがあり、100種以上の仕草を見せます。">
 <meta property="og:url" content="https://mergelog.github.io/cat-sim/">
 <meta property="og:image" content="https://mergelog.github.io/cat-sim/docs/screenshot.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -36,8 +36,10 @@ button,select{font:inherit;color:inherit;border:0;background:none;cursor:pointer
 #map canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 #map .z{position:absolute;right:6px;top:6px;display:grid;gap:4px}
 #map button{width:36px;height:36px;border-radius:9px;background:rgba(255,255,255,.94);color:#2c3126;font-weight:700;font-size:18px;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.3)}
-#map button[data-k=big],#map button[data-k=me]{position:absolute;width:auto;padding:0 10px;font-size:12.5px;font-weight:500;top:6px;left:6px;height:30px}
-#map button[data-k=me]{top:auto;bottom:6px}
+#map button[data-k=min],#map button[data-k=big],#map button[data-k=me]{position:absolute;width:auto;padding:0 10px;font-size:12.5px;font-weight:500;top:6px;left:6px;height:30px}
+#map button[data-k=big]{left:70px}#map button[data-k=me]{top:auto;bottom:6px}
+#map.min{width:104px;height:44px;border-radius:22px;background:none;box-shadow:none}#map.min>:not([data-k=min]){display:none}#map.min button[data-k=min]{inset:0;width:100%;height:44px;border-radius:22px;font-size:14px}
+.nomap #cap{bottom:104px}.nomap #bar{left:132px}
 #map [hidden]{display:none}
 #map.big{width:min(680px,calc(100vw - 32px));height:min(620px,calc(100vh - 120px))}
 #cats{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
@@ -77,6 +79,8 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:#ffd98a}
 @media(max-width:760px){.panel{top:auto;left:0;width:auto;height:66vh;height:66dvh;border-radius:18px 18px 0 0;transform:translateY(102%)}#top{left:16px;top:10px}#top h1{display:none}nav{width:100%;justify-content:flex-start}#hint{top:120px;left:16px;right:auto;text-align:left}#bar{left:0}#map{left:10px;bottom:96px;width:138px;height:138px}#map .z{display:none}#map.big{width:calc(100vw - 20px);height:min(56vh,480px)}#map.big .z{display:grid}#cap{left:162px;right:10px;bottom:100px}#who{font-size:26px}#act{font-size:15px;line-height:1.35}#clock{font-size:22px}#cap small{font-size:13px;line-height:1.4}.seg button,.pill,.seg [aria-pressed=true]{padding:0 11px;font-size:13px}#bar{padding-inline:8px}}
 @media(max-height:560px){#note,#breed{display:none!important}#map{height:150px;width:190px}#bar{left:212px}#cap{bottom:180px}#who{font-size:26px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#countGo:disabled{opacity:.45;cursor:default}
+@media(max-width:760px){.nomap #cap{left:16px;bottom:148px}.nomap #bar{left:0}#map.min{bottom:96px;left:10px;width:104px;height:44px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
 </head>
@@ -96,12 +100,14 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:#ffd98a}
     </nav></div>
   <p id="hint"></p>
   <div id="cap" aria-live="off"><p id="when"><span id="clock" class="ser">6:00</span><span id="place"></span></p><p id="who" class="ser"></p><p id="act"></p><small id="breed"></small><small id="note"></small></div>
-  <div id="map" aria-label="地図"><canvas></canvas><button data-k="big" aria-pressed="false">拡大</button><button data-k="me" hidden>追いかける</button><div class="z"><button data-k="in" aria-label="地図を拡大">+</button><button data-k="out" aria-label="地図を縮小">−</button></div></div>
+  <div id="map" aria-label="地図"><canvas></canvas><button data-k="min" aria-expanded="true">最小化</button><button data-k="big" aria-pressed="false">拡大</button><button data-k="me" hidden>追いかける</button><div class="z"><button data-k="in" aria-label="地図を拡大">+</button><button data-k="out" aria-label="地図を縮小">−</button></div></div>
   <div id="bar"><div id="cats" role="group" aria-label="猫を選ぶ"></div></div>
   <section class="panel" id="book" aria-label="仕草図鑑"><header><h2 class="ser">仕草図鑑</h2><button class="close">閉じる</button></header><p>見た仕草 <b id="seenN"></b>。名前を押すと、いま映っている猫がその場でやってみせます。</p><div id="bookList"></div></section>
   <section class="panel" id="opts" aria-label="時刻・設定"><header><h2 class="ser">時刻・設定</h2><button class="close">閉じる</button></header>
     <label for="time">時刻<input type="range" id="time" min="0" max="23.99" step="0.05"></label>
     <label for="speed">時間の流れ<select id="speed"><option value="1">現実と同じ</option><option value="60" selected>1日を24分で</option><option value="240">1日を6分で</option><option value="0">止める（猫は動きます）</option></select></label>
+    <label for="count"><span>猫の数　<b id="countN">22匹</b></span><input type="range" id="count" min="22" max="200" step="1"></label>
+    <p style="margin:6px 0 0;font-size:13px;opacity:.85">増やすほど処理が重くなります。100匹をこえる場合は、画質「軽い」と性能の高いPCをおすすめします。</p><button class="pill" id="countGo" style="background:#e9dfc0;color:#22261a;text-shadow:none;margin-top:8px" disabled>この数にして読み込み直す</button>
     <label for="quality">画質（切り替えると読み込み直します）<select id="quality"><option value="low">軽い</option><option value="mid">標準</option><option value="high">最高</option></select></label>
     <p style="margin-top:20px">環境音 <button class="pill" id="sound" aria-pressed="false" style="background:#343a2b">音 切</button></p>
     <p class="keys">キー操作：左右で猫を切り替え、Cで構図を変える、1から4でカメラ、Hで表示の切り替え</p></section>
