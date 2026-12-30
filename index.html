@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>猫の一日</title>
+<meta name="description" content="顔も体つきも違う22匹の猫が、森・山・港町・砂浜・川辺を歩き回る一日を眺める3Dシミュレーション。猫どうしに好き嫌いがあり、100種以上の仕草を見せます。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="猫の一日">
+<meta property="og:description" content="顔も体つきも違う22匹の猫が、森・山・港町・砂浜・川辺を歩き回る一日を眺める3Dシミュレーション。猫どうしに好き嫌いがあり、100種以上の仕草を見せます。">
+<meta property="og:url" content="https://mergelog.github.io/cat-sim/">
+<meta property="og:image" content="https://mergelog.github.io/cat-sim/docs/screenshot.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#12160f;color:#f6f3ea;font:15px/1.6 "Zen Kaku Gothic New","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;overflow:hidden}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}#view:active{cursor:grabbing}
+button,select{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+:focus-visible{outline:2px solid #ffd98a;outline-offset:2px}
+.ser{font-family:"Zen Old Mincho","Hiragino Mincho ProN","Yu Mincho",serif}
+#ui{position:fixed;inset:0;pointer-events:none;transition:opacity .5s;text-shadow:0 1px 3px rgba(0,0,0,.55),0 0 18px rgba(0,0,0,.35)}
+#ui>*{pointer-events:auto}
+.bare #ui{opacity:0}.bare #ui *{pointer-events:none}
+#shade{position:absolute;inset:auto 0 0;height:250px;background:linear-gradient(transparent,rgba(8,10,6,.62));pointer-events:none!important}
+#cap{position:absolute;left:28px;bottom:262px;max-width:min(620px,calc(100vw - 32px));pointer-events:none!important}
+#cap p{margin:0}
+#when{font-size:15px;display:flex;gap:12px;align-items:baseline}#clock{font-size:30px;line-height:1;font-variant-numeric:tabular-nums}
+#who{font-size:42px;line-height:1.15;font-weight:700;margin:6px 0 0}
+#act{font-size:19px;font-weight:500}
+#cap small{display:block;font-size:13px;opacity:.88}
+#bar{position:absolute;left:276px;right:0;bottom:0;padding:10px 16px 14px 4px}
+#map{position:absolute;left:16px;bottom:16px;width:252px;height:226px;border-radius:14px;overflow:hidden;box-shadow:0 0 0 3px rgba(246,243,234,.92),0 6px 22px rgba(0,0,0,.45);background:#cfe3c6;text-shadow:none;z-index:2;transition:width .3s,height .3s}
+#map canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#map .z{position:absolute;right:6px;top:6px;display:grid;gap:4px}
+#map button{width:36px;height:36px;border-radius:9px;background:rgba(255,255,255,.94);color:#2c3126;font-weight:700;font-size:18px;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+#map button[data-k=big],#map button[data-k=me]{position:absolute;width:auto;padding:0 10px;font-size:12.5px;font-weight:500;top:6px;left:6px;height:30px}
+#map button[data-k=me]{top:auto;bottom:6px}
+#map [hidden]{display:none}
+#map.big{width:min(680px,calc(100vw - 32px));height:min(620px,calc(100vh - 120px))}
+#cats{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+#cats::-webkit-scrollbar{display:none}
+#cats button{flex:none;display:grid;justify-items:center;gap:3px;padding:6px 8px;min-width:62px;border-radius:12px;opacity:.72;font-size:13px}
+#cats button:hover{opacity:1}
+#cats i{width:38px;height:38px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+#cats b{font-weight:500;white-space:nowrap}
+#cats [aria-pressed=true]{opacity:1}#cats [aria-pressed=true] i{box-shadow:0 0 0 3px #ffd98a}
+#top{position:absolute;top:16px;left:28px;right:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;pointer-events:none!important}
+#top>*{pointer-events:auto}
+#top h1{margin:0;font-size:20px;font-weight:700;line-height:44px}
+nav{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.seg{display:flex;background:rgba(18,22,15,.55);border-radius:22px;padding:0 4px}
+.seg button,.pill{min-height:44px;padding:0 14px;border-radius:22px;font-size:14px;font-weight:500;white-space:nowrap}
+.pill{background:rgba(18,22,15,.55)}
+.seg [aria-pressed=true]{background:#f6f3ea;color:#1a1d14;text-shadow:none;margin:4px 0;min-height:36px;padding:0 14px}
+#hint{position:absolute;top:74px;right:20px;margin:0;font-size:13px;text-align:right}
+.panel{position:absolute;top:0;right:0;bottom:0;width:min(400px,100vw);background:rgba(24,28,20,.95);text-shadow:none;padding:18px 20px 28px;overflow-y:auto;transform:translateX(102%);visibility:hidden;transition:transform .35s,visibility .35s;z-index:3}
+.panel.open{transform:none;visibility:visible}
+.panel header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.panel h2{margin:0;font-size:22px}.panel h3{margin:20px 0 8px;font-size:14px;font-weight:700;color:#d9cfae}
+.close{min-width:44px;min-height:44px}
+#bookList div{display:flex;flex-wrap:wrap;gap:6px}
+#bookList button{min-height:36px;padding:5px 12px;border-radius:18px;background:#343a2b;font-size:13px;text-align:left}
+#bookList button:hover:enabled{background:#4b533d}#bookList button.seen{background:#e9dfc0;color:#22261a}#bookList button:disabled{cursor:default}
+#opts label{display:grid;gap:6px;margin-top:20px;font-weight:500}
+#opts select{min-height:44px;font-size:16px;background:#343a2b;border-radius:10px;padding:0 12px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:#ffd98a}
+.keys{font-size:13px;margin-top:24px;opacity:.85}
+#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:#1b2117;z-index:9;transition:opacity 1.2s;text-align:center;padding:24px}
+#load.done{opacity:0;pointer-events:none}
+#load h1{margin:0;font-size:52px;line-height:1.1;font-weight:700}
+#load svg{width:120px;height:auto}
+#load p{margin:0;max-width:34em}
+#load div{width:min(320px,80vw);height:4px;background:#3a4230;border-radius:2px;overflow:hidden}#loadBar{display:block;height:100%;width:0;background:#ffd98a;transition:width .3s}
+@media(max-width:760px){.panel{top:auto;left:0;width:auto;height:66vh;height:66dvh;border-radius:18px 18px 0 0;transform:translateY(102%)}#top{left:16px;top:10px}#top h1{display:none}nav{width:100%;justify-content:flex-start}#hint{top:120px;left:16px;right:auto;text-align:left}#bar{left:0}#map{left:10px;bottom:96px;width:138px;height:138px}#map .z{display:none}#map.big{width:calc(100vw - 20px);height:min(56vh,480px)}#map.big .z{display:grid}#cap{left:162px;right:10px;bottom:100px}#who{font-size:26px}#act{font-size:15px;line-height:1.35}#clock{font-size:22px}#cap small{font-size:13px;line-height:1.4}.seg button,.pill,.seg [aria-pressed=true]{padding:0 11px;font-size:13px}#bar{padding-inline:8px}}
+@media(max-height:560px){#note,#breed{display:none!important}#map{height:150px;width:190px}#bar{left:212px}#cap{bottom:180px}#who{font-size:26px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="猫が暮らす世界の3D映像"></canvas>
+<div id="load">
+  <svg viewBox="0 0 120 70" fill="#ffd98a" aria-hidden="true"><path d="M14 62c-6-1-9-5-8-11 1-5 5-8 10-7 3 1 4 4 2 6-2 1-4 0-4-2-2 1-3 3-2 5 1 3 4 3 7 1 1-16 11-29 29-30 8 0 14 1 20 2l1-14c0-2 2-3 4-1l8 7c4-1 8-1 12 0l8-7c2-2 4-1 4 1v16c3 5 3 11-1 15-4 5-10 6-16 6 2 5 3 9 3 13z"/></svg>
+  <h1 class="ser">猫の一日</h1>
+  <p id="loadText">準備しています</p><div><span id="loadBar"></span></div>
+</div>
+<div id="ui">
+  <div id="shade"></div>
+  <div id="top"><h1 class="ser">猫の一日</h1>
+    <nav>
+      <div class="seg" id="modes" role="group" aria-label="カメラ"><button data-m="auto" aria-pressed="true">自動</button><button data-m="follow">追従</button><button data-m="eye">猫目線</button><button data-m="free">自由</button></div>
+      <button class="pill" id="bookBtn" aria-expanded="false">仕草図鑑</button><button class="pill" id="optsBtn" aria-expanded="false">時刻・設定</button><button class="pill" id="hideBtn">表示を消す</button>
+    </nav></div>
+  <p id="hint"></p>
+  <div id="cap" aria-live="off"><p id="when"><span id="clock" class="ser">6:00</span><span id="place"></span></p><p id="who" class="ser"></p><p id="act"></p><small id="breed"></small><small id="note"></small></div>
+  <div id="map" aria-label="地図"><canvas></canvas><button data-k="big" aria-pressed="false">拡大</button><button data-k="me" hidden>追いかける</button><div class="z"><button data-k="in" aria-label="地図を拡大">+</button><button data-k="out" aria-label="地図を縮小">−</button></div></div>
+  <div id="bar"><div id="cats" role="group" aria-label="猫を選ぶ"></div></div>
+  <section class="panel" id="book" aria-label="仕草図鑑"><header><h2 class="ser">仕草図鑑</h2><button class="close">閉じる</button></header><p>見た仕草 <b id="seenN"></b>。名前を押すと、いま映っている猫がその場でやってみせます。</p><div id="bookList"></div></section>
+  <section class="panel" id="opts" aria-label="時刻・設定"><header><h2 class="ser">時刻・設定</h2><button class="close">閉じる</button></header>
+    <label for="time">時刻<input type="range" id="time" min="0" max="23.99" step="0.05"></label>
+    <label for="speed">時間の流れ<select id="speed"><option value="1">現実と同じ</option><option value="60" selected>1日を24分で</option><option value="240">1日を6分で</option><option value="0">止める（猫は動きます）</option></select></label>
+    <label for="quality">画質（切り替えると読み込み直します）<select id="quality"><option value="low">軽い</option><option value="mid">標準</option><option value="high">最高</option></select></label>
+    <p style="margin-top:20px">環境音 <button class="pill" id="sound" aria-pressed="false" style="background:#343a2b">音 切</button></p>
+    <p class="keys">キー操作：左右で猫を切り替え、Cで構図を変える、1から4でカメラ、Hで表示の切り替え</p></section>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

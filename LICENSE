@@ -1,0 +1,78 @@
+猫の一日 利用許諾（個人の鑑賞限定・無断転載と加工の禁止）
+
+Copyright (c) 2026-2027 mergelog
+配布元: https://github.com/mergelog/cat-sim
+
+本ソフトウェア（このリポジトリに含まれるソースコード、文書、画像、および
+それらを実行して表示される画面と音）は、次の条件で利用できます。
+オープンソースライセンスではありません。
+
+1. できること
+   個人が、営利を目的とせず、業務以外で利用する場合に限り、次の行為を無償で認めます。
+   (1) 本ソフトウェアを実行し、鑑賞すること
+   (2) 自分で鑑賞するために、改変せずに複製（ダウンロード）すること
+   (3) 画面のスクリーンショットや動画を公開すること（第2条の表記が必要です）
+
+2. リンク表記
+   前条(3)を行う場合は、見る人に分かる場所に、次の表記とリンクを必ず
+   入れてください。
+
+       猫の一日 / mergelog
+       https://github.com/mergelog/cat-sim
+
+3. できないこと
+   事前に著作権者の許可を得ずに、次の行為を行うことはできません。
+   (1) 転載および再配布（全部か一部か、改変の有無、リンク表記の有無を問いません）
+   (2) 加工および改変、ならびに他の作品への組み込み
+   (3) 商用利用（販売、有償の製品やサービスへの組み込みなど）
+   (4) 法人その他の団体での利用、および業務での利用
+   (5) 著作権表示、リンク表記、またはこの文書を取り除くこと
+   GitHub の利用規約で認められている、GitHub 上での閲覧とフォーク、
+   および法令で認められている利用は妨げません。
+
+4. 猫の動作データ（無断転載禁止）
+   猫の動作データは、事前に著作権者の許可を得ない限り、転載を禁止します。
+   第2条のリンク表記を入れた場合や、非営利の場合も同じです。
+   (1) 動作データとは、猫の骨格、姿勢、歩き方、仕草、跳躍、爪とぎなどの動きを
+       定める数値、表、計算式、およびそれらを記述したコードをいいます。
+       主に次のファイルに含まれます。ほかのファイルにある猫の動きの記述も同じです。
+       js/rig.js  js/pose.js  js/motion.js  js/gestures.js
+       js/moves.js  js/jump.js  js/claw.js
+   (2) 転載とは、動作データの全部または一部を取り出して公開、配布、または
+       他人に提供すること、および他の作品に組み込んで公開することをいいます。
+       他の言語への移植、モーションファイル（BVH、FBX、glTF など）への変換、
+       別のキャラクターへの適用、数値の一部変更をしたものも含みます。
+   (3) 第1条(3)のスクリーンショットや動画の公開は、この条の転載に当たりません。
+
+5. 第三者の著作物
+   次のものにはこの文書の条件を適用せず、それぞれのライセンスに従います。
+   (1) js/env.js のうち three.js に由来する部分: MIT License（LICENSE-three.js）
+   (2) audio/ の録音素材（含まれる版のみ）: CC BY または CC0
+       （作者と出典は js/samples.js の CREDITS に記載）
+
+6. 無保証
+   本ソフトウェアは現状のまま提供し、明示・黙示を問わず、いかなる保証もしません。
+   本ソフトウェアの利用、または利用できないことによって生じた損害について、
+   著作権者は責任を負いません。
+
+7. 終了
+   この文書の条件に違反した場合、許諾は終了します。
+
+----------------------------------------------------------------------
+Summary in English (the Japanese text above governs)
+
+Personal, non-commercial use only. This is not an open source license.
+You may run the software, keep an unmodified copy for your own viewing, and
+publish screenshots or videos, which must visibly credit
+"猫の一日 / mergelog" with a link to
+https://github.com/mergelog/cat-sim
+Republishing or redistributing the software (in whole or in part), modifying it,
+commercial use, and use by organizations are not permitted without prior
+permission.
+Cat motion data (skeleton, poses, gaits, gestures, jumps, scratching; mainly
+js/rig.js, pose.js, motion.js, gestures.js, moves.js, jump.js and claw.js) must
+not be extracted and republished, or used in any other published work, without
+prior permission, even with credit. This includes ported, converted, retargeted
+or partly altered versions.
+Portions derived from three.js (MIT) and the audio recordings (CC BY / CC0)
+remain under their own licenses. Provided "as is", without warranty.
