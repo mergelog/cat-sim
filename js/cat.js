@@ -46,7 +46,7 @@ void furLight(vec3 w,vec3 n,vec3 t,float ao,float h,out vec3 dif,out vec3 spc){
  vec3 hv=normalize(v+uSunDir);float th=dot(t,hv);float s=sqrt(max(0.,1.-th*th));
  spc=uSunCol*sh*clamp(nl*2.+.4,0.,1.)*(pow(s,90.)*.10+pow(s,18.)*.045);
  float up=n.y*.5+.5;vec3 am=mix(uGnd,uSky,up)*ao;dif+=am*(1.+.5*h*pow(1.-clamp(nv,0.,1.),3.));
- vec3 lp=uLamp.xyz-w;float ld=dot(lp,lp);dif+=uLampCol*uLamp.w*clamp(dot(n,lp)/sqrt(ld)*.7+.3,0.,1.)/(1.+ld*.35);
+ vec3 lp=uLamp.xyz-w;float ld=dot(lp,lp);dif+=uLampCol*uLamp.w*clamp(dot(n,lp)/sqrt(ld)*.7+.3,0.,1.)/(1.+ld*.35)+moteLit(w,n);
  spc+=uSky*pow(1.-clamp(nv,0.,1.),4.)*.05*ao;}`;
 
 const furVert = /* glsl */`
@@ -158,7 +158,7 @@ varying vec3 vCol,vN,vW,vR;varying vec2 vM;varying float vSh;${GLSL_ENV}
 void main(){vec3 v=normalize(cameraPosition-vW),n=dot(vN,vN)<1e-5?v:normalize(vN);if(!gl_FrontFacing)n=-n;
  // 革のような細かい凹凸
  vec2 s=vR.xz*2600.+vR.y*1900.;float b=vn(s),e=vn(s*2.3);n=normalize(n+(vec3(b,e,vn(s.yx))-.5)*.5*vM.y);
- float nl=dot(n,uSunDir);vec3 lp=uLamp.xyz-vW;float ld=dot(lp,lp);vec3 d=uSunCol*vSh*clamp((nl+.3)/1.3,0.,1.)+uLampCol*uLamp.w*clamp(dot(n,lp)/sqrt(ld)*.7+.3,0.,1.)/(1.+ld*.35)+mix(uGnd,uSky,n.y*.5+.5);
+ float nl=dot(n,uSunDir);vec3 lp=uLamp.xyz-vW;float ld=dot(lp,lp);vec3 d=uSunCol*vSh*clamp((nl+.3)/1.3,0.,1.)+uLampCol*uLamp.w*clamp(dot(n,lp)/sqrt(ld)*.7+.3,0.,1.)/(1.+ld*.35)+moteLit(vW,n)+mix(uGnd,uSky,n.y*.5+.5);
  vec3 o=vCol*(1.-.35*vM.y*(1.-b))*d;vec3 h=normalize(v+uSunDir);float g=1.-vM.x;
  float sp=pow(max(dot(n,h),0.),mix(12.,260.,g*g))*mix(.05,1.2,g*g);o+=uSunCol*vSh*sp*step(0.,nl);
  float f=.04+.5*pow(1.-max(dot(n,v),0.),5.);o+=mix(uGnd,uSky,reflect(-v,n).y*.5+.5)*f*g*1.2;

@@ -11,11 +11,13 @@ export const U = {
   uWind: { value: new THREE.Vector3(1, 0, .4) }, uNight: { value: 0 }, uWet: { value: 0 }, uCloud: { value: .4 },
   uSM0: { value: null }, uSMat0: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2(1280, 720) }, uFocus: { value: new THREE.Vector3() },
   uLamp: { value: new THREE.Vector4(0, -99, 0, 0) }, uLampCol: { value: new THREE.Color(1, .72, .42) },
+  uMote: { value: new THREE.Vector4(0, -99, 0, 0) }, // ときどき現れる光の粒（位置と明るさ）
   uPx: { value: .001 }, // 距離1mあたりの1ピクセルの大きさ
 };
 
 export const GLSL_ENV = /* glsl */`
-uniform float uTime,uFogD,uFogH,uNight,uCloud,uPx; uniform vec3 uSunDir,uSunCol,uSky,uGnd,uFogCol,uFogSun,uWind; uniform vec3 uFocus,uLampCol;uniform vec4 uLamp;
+uniform float uTime,uFogD,uFogH,uNight,uCloud,uPx; uniform vec3 uSunDir,uSunCol,uSky,uGnd,uFogCol,uFogSun,uWind; uniform vec3 uFocus,uLampCol;uniform vec4 uLamp,uMote;
+vec3 moteLit(vec3 w,vec3 n){if(uMote.w<.001)return vec3(0.);vec3 d=uMote.xyz-w;float q=dot(d,d)+1e-5;return vec3(1.,.78,.42)*uMote.w*clamp(dot(n,d)/sqrt(q)*.7+.3,0.,1.)/(1.+q*110.);}
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float cloudShade(vec3 w){vec2 p=(w.xz+uSunDir.xz/max(uSunDir.y,.15)*(140.-w.y))*.006+uTime*vec2(.006,.002);float c=vn(p)*.6+vn(p*2.7)*.3+vn(p*6.)*.1;return mix(1.,.28,uCloud*smoothstep(.45,.75,c));}
@@ -81,7 +83,7 @@ export function patch(m, { vert = '', vertHead = '', frag = '', fragHead = '', n
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + rough)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + normal)
       .replace('#include <lights_fragment_begin>', LIGHTS)
-      .replace('#include <opaque_fragment>', end + '\noutgoingLight=applyFog(outgoingLight,vWPos,cameraPosition);\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', end + '\noutgoingLight+=diffuseColor.rgb*moteLit(vWPos,normalize(vWNor));outgoingLight=applyFog(outgoingLight,vWPos,cameraPosition);\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => key + (trans || '');
   return m;

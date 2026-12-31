@@ -4,7 +4,7 @@ import { BI } from './rig.js';
 import { Solver, Body2, REST, LEGS, LEG, copyPose, mixPose, blendPose, mk } from './pose.js';
 import { POST, GEST, BYNAME, variant } from './gestures.js';
 import { ground, blocked } from './nav.js';
-import { surfY, inside, jumpV } from './surf.js';
+import { surfY, inside, jumpV, agility } from './surf.js';
 import { Jump } from './jump.js';
 import { pushWall, pushTip, bodyPts } from './contact.js';
 import { hit, out } from './solid.js';
@@ -16,7 +16,7 @@ const ROLLED = { side: 1, curl: 1, back: 1, halfroll: 1, melt: 1, half: 1 }, LOW
 // 姿勢の道すじ：立った猫がいきなり丸まったり仰向けになったりはしない。伏せ→横倒し→仰向け のように、隣りあう姿勢を順にたどる
 const DEEP = { curl: 1, back: 1, melt: 1 }, FLAT = { sploot: 1, gomen: 1, flop: 1 };
 const passage = (a, b) => { const q = [], ra = ROLLED[a], rb = ROLLED[b]; if (a === b) return q; if (DEEP[a] && !(DEEP[b] || b === 'side' || (a !== 'back' && b === 'half'))) q.push('side'); if ((!!ra !== !!rb && a !== 'sphinx' && b !== 'sphinx') || (FLAT[a] && !rb && b !== 'sphinx') || (FLAT[b] && !LOW[a])) q.push('sphinx'); if (DEEP[b] && a !== 'side' && !(DEEP[a] && a !== 'back' && b !== 'back') && !(a === 'half' && b !== 'back')) q.push('side'); return q; }, STAY = { sphinx: 1.15, side: 1.6 };
-const FAST = new Set(['ぶるぶるっと体をふる', '後ろ脚で耳をかく', '後ろ脚で首をかく', 'カカカッと鳴く（クラッキング）', 'くしゃみ', '夢を見て足がぴくぴく', 'けりけり（蹴りぐるみ）', 'ぬれた前脚をふる', '砂をほる', '飛びかかる', '空中ジャンプキャッチ', 'おしりをふりふり', '左右から猫パンチ', 'しゃっくり', '物音にはっと振り向く', '急に走りだす前のためこみ', '立ちあがって虫をつかまえる']);
+const FAST = new Set(['ぶるぶるっと体をふる', '後ろ脚で耳をかく', '後ろ脚で首をかく', 'カカカッと鳴く（クラッキング）', 'くしゃみ', '夢を見て足がぴくぴく', 'けりけり（蹴りぐるみ）', 'ぬれた前脚をふる', '砂をほる', '飛びかかる', '空中ジャンプキャッチ', 'おしりをふりふり', '左右から猫パンチ', 'しゃっくり', '物音にはっと振り向く', '急に走りだす前のためこみ', '立ちあがって虫をつかまえる', '光にじゃれる']);
 export const GAITS = { 歩く: .52, しっぽを立てて歩く: .56, 忍び足: .22, 小走り: 1.55, 全力で駆ける: 4.4 };
 
 export class Motion {
@@ -24,7 +24,7 @@ export class Motion {
     this.v = view; this.c = view.cat; this.i = idx; this.w = world; this.r = rng(this.c.seed * 31 + 7); this.s = new Solver(view); this.S = this.s.S; const R = this.s.R; this.fa = R.ballFL.z; this.fb = -R.ballBL.z; this.FL = this.fa + this.fb;
     this.pos = new THREE.Vector3(); this.yaw = this.hd = this.r() * TAU; this.om = 0; this.body = new Body2(); this.P = copyPose({}, REST); this.F = copyPose({}, REST); this.A = copyPose({}, REST); this.M = copyPose({}, REST); this.T = copyPose({}, REST);
     this.gest = GEST[0]; this.gt = 0; this.gd = 5; this.mixT = 1; this.mixD = 1; this.down = false; this.speed = 0; this.path = null; this.plat = null; this.mv = 0; this.moving = false; this.ph = this.r();
-    this.plant = LEGS.map(() => new THREE.Vector3()); this.lift = LEGS.map(() => new THREE.Vector3()); this.st = [1, 1, 1, 1]; this.cx = [0, 0, 0, 0]; this.cz = [0, 0, 0, 0]; this.look = { y: 0, p: 0, ty: 0, tp: 0, n: 0, cam: false }; this.lookAt = null; this.blink = 1; this.hop = 0; this.jump = null; this.V = jumpV(this.c); this.sinkT = 0; this.ctx = {}; this.dil = .3; this.face = null; this.wait = 0; this.v0 = .5; this.mood = '歩く'; this.lean = 0; this.leanT = 0; this.sway = this.r() * 100;
+    this.plant = LEGS.map(() => new THREE.Vector3()); this.lift = LEGS.map(() => new THREE.Vector3()); this.st = [1, 1, 1, 1]; this.cx = [0, 0, 0, 0]; this.cz = [0, 0, 0, 0]; this.look = { y: 0, p: 0, ty: 0, tp: 0, n: 0, cam: false }; this.lookAt = null; this.blink = 1; this.hop = 0; this.jump = null; this.V = jumpV(this.c); this.ag = agility(this.c); this.flow = 0; this.sinkT = 0; this.ctx = {}; this.dil = .3; this.face = null; this.wait = 0; this.v0 = .5; this.mood = '歩く'; this.lean = 0; this.leanT = 0; this.sway = this.r() * 100;
     this.g = (x, z) => { if (this.jump && (this.jump.air || this.jump.ph === 'push' || this.jump.ph === 'climb')) return this.jump.dn ? -9 : -.6; const s = Math.sin(this.yaw), c = Math.cos(this.yaw), X = this.pos.x + x * c + z * s, Z = this.pos.z - x * s + z * c; if (this.plat) return inside(this.plat, X, Z, .035) ? Math.max(surfY(this.plat, X, Z) - this.pos.y, this.jump ? -1.2 : -.14) : clamp(ground(X, Z, this.pos.y + .3) - this.pos.y, this.jump ? -1.2 : -.06, .16); return clamp(ground(X, Z, this.pos.y + .45) - this.pos.y, -.22, .22); }; this.s.g = this.g; this.rest = 0; this.bump = 0; this.nb = []; this.tipF = (q, r, f) => pushTip(this, q, r, f); this.reach = null; this.rz = this.rx = this.ry = 0; this.fit = { eat: this.probe('eat'), drink: this.probe('drink'), post: this.probe('scratchPost') };
   }
   // 姿勢を試しに解いて、口先と前足がどこに来るかを測る（食器や幹との距離合わせに使う）
@@ -39,7 +39,7 @@ export class Motion {
   toL(w, o) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw), X = w.x - this.pos.x, Z = w.z - this.pos.z; return o.set(X * c - Z * s, 0, X * s + Z * c); }
   footW(i, o) { const l = LEGS[i], k = i % 2 ? -1 : 1, b = this.s.R['ball' + l]; return this.toW(b.x + k * this.P[l + 'x'] * this.S, b.z + this.P[l + 'z'] * this.S, o); }
   go4(path, mood, v0, pace) { // 歩き出す。pace があれば、道のりの途中で歩き・小走り・全力を切り替える
-    if (!pace) this.pq = null; else if (pace !== 'keep' || !this.pq) this.pq = []; this.pc = null; this.aU = 2.6; this.aD = 6; const rush = this.burst || this.pq?.[0]?.k === 'g'; if (pace) this.wk = mood;
+    if (!pace) this.pq = null; else if (pace !== 'keep' || !this.pq) this.pq = []; this.pc = null; this.aU = 2.6; this.aD = 6; const rush = this.burst || this.flow > this.w.time || this.pq?.[0]?.k === 'g'; if (pace) this.wk = mood;
     const low = 1 - Math.min(this.F.hy, this.F.cy), rolled = ROLLED[this.gest.posture]; this.path = path; this.mood = mood; this.v0 = v0 ?? GAITS[mood] * (.75 + .25 * this.S) * Math.sqrt(this.c.body.leg) * (1 - .10 * clamp(this.c.body.fat, 0, 1.3)) * (.92 + .16 * this.r()); this.face = null; this.play(BYNAME[mood], 1e9); this.wait = this.moving ? 0 : rush && !rolled ? .05 : rolled ? 2.0 : low > .2 ? this.mixD * .80 : .12; if (rush && !rolled) this.mixD = Math.min(this.mixD, .30); this.pauseAt = 4 + this.r() * 14; }
   // ---- 緩急：歩く・小走り・全力疾走の配分は、これまでの時間の割合を見ながらほぼ半々に保つ ----
   remain() { let L = 0, x = this.pos.x, z = this.pos.z; for (const p of this.path) { L += Math.hypot(p[0] - x, p[1] - z); x = p[0]; z = p[1]; } return L; }
@@ -65,7 +65,7 @@ export class Motion {
   startJump(to, j, then, onAbort) { this.path = null; this.face = null; this.jump = new Jump(this, to, j, then, onAbort); if (this.gest.posture !== 'stand') this.play('歩く', 1e9); }
   get air() { return !!(this.jump && this.jump.air); }
   // 前脚（胸）が進む向きへ動き、骨盤は牽かれて付いてくる：その場で滑って回ることはない
-  steer(td, v, dt, sharp = 1) { const e = wrap(td - this.hd), wm = Math.min(lerp(1.35, 2.4, smooth(.35, 1.7, v)) * Math.min(sharp, 1.12), 9 / Math.max(v, .5)); this.om += (clamp(e * 2.4, -wm, wm) - this.om) * (1 - Math.exp(-dt * 5)); this.hd += this.om * dt; const b = wrap(this.hd - this.yaw); if (Math.abs(b) > 1.0) this.hd = this.yaw + Math.sign(b) * 1.0; return e; }
+  steer(td, v, dt, sharp = 1, quick = 1) { const e = wrap(td - this.hd), wm = Math.min(lerp(1.35, 2.4, smooth(.35, 1.7, v)) * Math.min(sharp, 1.12) * quick, 9 / Math.max(v, .5)); this.om += (clamp(e * 2.4 * quick, -wm, wm) - this.om) * (1 - Math.exp(-dt * 5 * quick)); this.hd += this.om * dt; const b = wrap(this.hd - this.yaw); if (Math.abs(b) > 1.0) this.hd = this.yaw + Math.sign(b) * 1.0; return e; }
   // その場での向き直り：体の中心を保ったまま、足を踏み替えて回る
   pivot(v, dt) { const x = this.pos.x, z = this.pos.z; this.advance(v, dt); const k = this.lowAhead() ? 1.30 : .86; this.pos.x = lerp(this.pos.x, x, k); this.pos.z = lerp(this.pos.z, z, k); }
   // 前にいる猫や物を、少し手前からよける
@@ -80,12 +80,12 @@ export class Motion {
     this.think?.(dt);
     // ---- どう動くか ----
     const J = this.jump;
-    if (J && J.ph === 'align') { const e = wrap(J.yaw - this.yaw); J.t += dt; if (Math.abs(e) > (this.moving ? .16 : .24) && J.t < 7) { want = true; this.pv = true; v = .32 * S * clamp(Math.abs(e) * 1.6, .3, 1); this.steer(J.yaw, v, dt, 1.12); } else { this.play(J.dn ? 'ふわりと飛びおりる' : '高い所へ跳びのる', 99); J.set('see', J.dn ? 'peer' : 'see', .45); } }
+    if (J && J.ph === 'align') { const e = wrap(J.yaw - this.yaw); J.t += dt; if (Math.abs(e) > (this.moving ? .16 + .18 * J.ag : .24 + .10 * J.ag) && J.t < 7) { want = true; this.pv = true; v = (.32 + .22 * J.ag) * S * clamp(Math.abs(e) * 1.6, .3, 1); this.steer(J.yaw, v, dt, 1.12, 1 + .9 * J.ag); } else { this.play(J.dn ? 'ふわりと飛びおりる' : '高い所へ跳びのる', 99); J.set('see', J.dn ? 'peer' : 'see', lerp(.45, .22, J.ag)); } }
     else if (J) J.update(dt);
     else if (this.path && this.wait > 0) this.wait -= dt;
     else if (this.path) {
       const p = this.path[0], dx = p[0] - this.pos.x, dz = p[1] - this.pos.z, d = Math.hypot(dx, dz), last = this.path.length === 1, td = this.skirt(this.dodge(Math.atan2(dx, dz))); want = true; if (d < .55) sharp = 1.35; const e = this.steer(td, this.speed, dt, sharp), ae = Math.abs(e);
-      this.pace(dt); if (!this.path) { v = 0; } else { v = this.v0 * clamp(1.25 - ae * .42, .55, 1); let mx = 9; if (last && !this.passing) mx = .10 + Math.min(d * 1.9, Math.sqrt(2 * 3.4 * d));
+      this.pace(dt); if (!this.path) { v = 0; } else { v = this.v0 * clamp(1.25 - ae * .42, .55, 1); let mx = 9; if (last && !this.passing) mx = (this.hopOn ? .34 : .10) + Math.min(d * 1.9, Math.sqrt(2 * 3.4 * d));
       if (!last && this.speed > .9) { const n = this.path[1], th = Math.abs(wrap(Math.atan2(n[0] - p[0], n[1] - p[1]) - Math.atan2(dx, dz))); if (th > .3) { const vc = Math.max(.7, 3.6 - th * 2.6); mx = Math.min(mx, Math.sqrt(vc * vc + 2 * 4.5 * Math.max(0, d - .35))); } } if (this.exact && this.path.length <= 2) mx = Math.min(mx, .30 + 1.5 * Math.max(0, Math.hypot(this.path[this.path.length - 1][0] - this.pos.x, this.path[this.path.length - 1][1] - this.pos.z) - .55)); if (this.speed > 1.1) { const a = this.fa + .12 + this.speed * .22, y = this.pos.y; if (hit(this.pos.x + Math.sin(this.hd) * a, this.pos.z + Math.cos(this.hd) * a, y + .06, y + .34, .24, true) > 0) this.near = .35; } if ((this.near = (this.near || 0) - dt) > 0) mx = Math.min(mx, 1.35); if (ae > .35 && !this.passing) mx = Math.min(mx, Math.max(.26, 1.15 * d / (2 * Math.sin(Math.min(ae, 1.57))))); if (p[2]) mx = Math.min(mx, .22 + d * 1.6); if (this.ahead < 1.5) mx = Math.min(mx, .35 + this.ahead * 1.6); this.hard = this.speed > mx; v = Math.min(v, mx); if (d < .5 && ae > .9) v = Math.min(v, .30 * S); if (ae > (this.pvT ? .25 : this.speed < .5 && this.lowAhead() ? .3 : (p[2] || (last && this.exact)) && d < .8 ? .45 : .95) && this.speed < .5 && !this.passing && !this.duet) { this.pv = this.pvT = true; v = .32 * S * clamp(ae * 1.6, .3, 1); } else this.pvT = false; // 後ろへ行く時は、まずその場で向き直る
       this.pauseAt -= dt;
       if (d < (last ? (this.exact ? .045 : .10) : p[2] ? .09 : .32 + this.speed * .15) || (last && d < .30 && ae > 1.1) || (!last && !this.pvT && d < (p[2] ? .16 : .6) && ae > 1.6)) { this.path.shift(); if (!this.path.length) { this.path = null; this.onPathEnd(); } } else this.onWalk?.(dt, last); }
@@ -110,7 +110,7 @@ export class Motion {
     // 首の大きなひねりは背骨まで伝わる
     { const h = clamp(M.hyw, -2, 2) * (1 - clamp(M.nk)); M.sy += h * .10; M.ny += clamp(h * .16, -.2, .2); M.st += clamp(M.hr, -.6, .6) * .06; M.earL += clamp(-h * .12, -.1, .2); M.earR += clamp(h * .12, -.1, .2); }
     this.lean += (this.leanT - this.lean) * (1 - Math.exp(-dt * 3)); if (Math.abs(this.lean) > .01) { M.roll += -.17 * this.lean; M.hr += -.42 * this.lean; M.hyw += .32 * this.lean; M.sy += .10 * this.lean; M.lid = Math.max(M.lid, .75 * Math.abs(this.lean)); }
-    this.body.step(this.F, M, Math.min(dt, .06), jp && jp.T ? (jp.ph === 'see' ? 1.3 : jp.ph === 'crouch' || jp.ph === 'creep' ? 2.0 : jp.ph === 'land' ? 1.7 : 4.2) : FAST.has(g.name) ? 2.8 : 1); copyPose(P, this.F); if (jp) jp.legs(P); this.edgeFeet(P);
+    this.body.step(this.F, M, Math.min(dt, .06), jp && jp.T ? (jp.ph === 'see' ? 1.3 : jp.ph === 'crouch' || jp.ph === 'creep' ? 2.0 + 1.3 * jp.ag : jp.ph === 'land' ? 1.7 : 4.2) : FAST.has(g.name) ? 2.8 : 1); copyPose(P, this.F); if (jp) jp.legs(P); this.edgeFeet(P);
     if (this.blink < .20) P.lid = Math.max(P.lid, 1 - Math.abs(this.blink - .10) / .10);
     this.mv += ((this.moving ? 1 : 0) - this.mv) * (1 - Math.exp(-dt * 7)); if (this.moving) { this.gait(P, dt, side, back); this.edgeFeet(P); } else { this.s.swg.fill(0); if (this.mv > .02) this.overlay(P, this.mv, this.speed); }
     // ---- 位置と高さ ----

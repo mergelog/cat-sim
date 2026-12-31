@@ -7,6 +7,8 @@ const hyp = (a, b, c, d) => Math.hypot(a - c, b - d);
 
 // 最大の踏切速度(m/s)。成猫18匹の実測 2.86〜4.11（Harris & Steudel 2002）の範囲で、脂肪は下げ、後ろ脚の長さは上げる
 export const jumpV = c => { const b = c.body, t = c.temper; return clamp(3.50 - .46 * Math.max(0, b.fat) - .12 * Math.max(0, -b.fat - .4) + 1.05 * (b.leg - 1) + .30 * (t.play - .5) - (t.lazy > .85 ? .30 : 0), 2.45, 4.05); };
+// 身軽さ 0..1。跳躍力が上位2割ほどの猫は1で、ためらわずに跳び移っていく
+export const agility = c => c.agile ?? clamp((jumpV(c) - 3.42) / .11);
 export const dropMax = c => clamp(1.0 + (jumpV(c) - 2.4) * .95, 1.0, 2.45);
 // 高低差dhと水平距離Dを跳ぶのに要る初速。脚の伸び切りと着地時のしゃがみぶん（体格比例）を差し引く
 export function jumpNeed(S, dh, D, climb) { const rise = dh - (climb ? .57 : .22) * S; let best = null; for (let m = .03; m < .7; m += .04) { const e = Math.max(rise, 0) + m, end = e - rise, vy = Math.sqrt(2 * G * e), T = vy / G + Math.sqrt(2 * Math.max(end, 0) / G), vx = Math.max(.12, D) / T, v = Math.hypot(vx, vy); if (!best || v < best.v) best = { v, vx, vy, T, rise, climb: !!climb }; } return best; }

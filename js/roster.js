@@ -45,7 +45,7 @@ export const CATS = [
   { id: 'rag', name: 'ルナ', breed: 'ラグドール', build: '大型でふわふわ', home: 'port', seed: 149, body: B({ size: 1.15, bulk: 1.06, fat: .6, cheek: 1.08, tail: 1.05, tailR: 1.85, fluff: 6, ruff: .8, fur: 15, eyeOpen: 1.0 }),
     coat: { kind: 'point', base: 0xefe6d8, dark: 0x6a5850, light: 0xf8f3ea, white: .45 }, eyes: [0x7598cb, 0x7598cb], nose: 0xb98f8a, pad: 0xd59b95, temper: { bold: .4, lazy: .9, play: .3 }, note: '波の音を聞きながら眠る' },
   { id: 'nor', name: 'フレイ', breed: 'ノルウェージャンフォレストキャット', build: '大型・厚い毛', home: 'mountain', seed: 151, body: B({ size: 1.16, bulk: 1.04, fat: .3, leg: 1.04, cheek: 1.02, muzzle: 1.08, ear: 1.06, slant: .5, tail: 1.1, tailR: 2.0, fluff: 7, ruff: 1, fur: 16, tuft: .8 }),
-    coat: { kind: 'mackerel', base: 0x8b8580, dark: 0x2a2625, light: 0xd2ccc4, white: .5 }, eyes: [0xa7ad62, 0xa7ad62], nose: 0xad7b74, pad: 0x3a2d2a, temper: { bold: .7, lazy: .4, play: .5 }, note: '崖も木も軽々と登る' },
+    coat: { kind: 'mackerel', base: 0x8b8580, dark: 0x2a2625, light: 0xd2ccc4, white: .5 }, eyes: [0xa7ad62, 0xa7ad62], nose: 0xad7b74, pad: 0x3a2d2a, temper: { bold: .7, lazy: .4, play: .5 }, agile: 1, note: '崖も木も軽々と登る' },
   { id: 'aby', name: 'ラー', breed: 'アビシニアン', build: 'ほっそり俊敏', home: 'mountain', seed: 163, body: B({ size: .96, bulk: .90, fat: -.3, neck: 1.25, leg: 1.10, cheek: .88, muzzle: 1.08, ear: 1.26, earOut: .35, slant: .5, tail: 1.08, fur: 5.5 }),
     coat: { kind: 'ticked', base: 0x9c744c, dark: 0x3a2616, light: 0xcda274, white: 0 }, eyes: [0xb5a050, 0xb5a050], nose: 0x9e6a5c, pad: 0x3a2622, temper: { bold: .7, lazy: .2, play: .9 }, note: '好奇心のかたまり' },
 ];

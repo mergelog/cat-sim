@@ -166,7 +166,9 @@ g('歩く', 'stand', 1e9, 'move'); g('しっぽを立てて歩く', 'proud', 1e9
 g('高い所へ跳びのる', 'stand', 1, 'jump'); g('ふわりと飛びおりる', 'stand', 1, 'jump');
 // ===== 日本猫レビューから取り込んだ動き。同じ仕草があれば置きかえ、なければ加える =====
 for (const m of MOVES) { const o = G.find(x => x.name === m.name), z = { posture: m.ps[0], ps: m.ps, dur: m.dur, m, tags: o ? o.tags : m.tags.split(' ') }; if (o) Object.assign(o, z); else G.push({ id: G.length, name: m.name, ...z }); }
+// 光の粒が現れた時だけの仕草（動きは glow.js）
+G.push({ id: G.length, name: '光にじゃれる', posture: 'sit', dur: 20, tags: ['play', 'light'], fn: null, light: true });
 // するたびに、とる姿勢と左右を決めて一回ぶんの動きにする。いまの姿勢のままできるなら、姿勢は変えない
 export function variant(g, now, r = Math.random, ok = () => true) { if (!g.ps || g.of) return g; const l = g.ps.filter(ok), p = l.includes(now) ? now : l.length ? l[r() * l.length | 0] : g.ps[0], mir = r() < .5, z = g.tags.includes('sleep'); return Object.assign(Object.create(g), { of: g, posture: p, fn: (P, t, u, w) => applyMove(P, g.m, u, p, mir, z ? w : 0) }); }
 export const GEST = G, BYNAME = Object.fromEntries(G.map(x => [x.name, x]));
-export const byTag = tag => G.filter(x => x.tags.includes(tag) && x.dur < 1e8);
+export const byTag = tag => G.filter(x => x.tags.includes(tag) && x.dur < 1e8 && !x.light);
