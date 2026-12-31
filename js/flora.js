@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smooth, rng, noise2, noise3, fbm3, TAU } from './util.js';
 import { U, GLSL_ENV, stdMat, patch } from './env.js';
 import { HUBS } from './social.js';
-import { height, normalAt, maskAt, coastZ, riverX, riverW, riverY, TOWN, SHRINE, PORT, TU, GLSL_H, HW, W } from './terrain.js';
+import { height, normalAt, maskAt, coastZ, riverX, riverW, riverY, TOWN, SHRINE, PORT, inPark, TU, GLSL_H, HW, W } from './terrain.js';
 
 // --- 葉の房テクスチャ（canvas描画） ---
 function leafTex(kind) {
@@ -55,11 +55,11 @@ export function buildFlora(scene, town, Q) {
   // 建物・塀・橋・岸壁などの部品と重なる場所には、木も岩も植えない
   const grid = new Map(); for (const o of solids) for (let i = Math.floor((o.x - o.ex) / 4); i <= Math.floor((o.x + o.ex) / 4); i++) for (let j = Math.floor((o.z - o.ez) / 4); j <= Math.floor((o.z + o.ez) / 4); j++) { const k = i * 4096 + j; grid.has(k) || grid.set(k, []); grid.get(k).push(o); }
   const bump = (x, z, r) => { for (let i = Math.floor((x - r) / 4); i <= Math.floor((x + r) / 4); i++) for (let j = Math.floor((z - r) / 4); j <= Math.floor((z + r) / 4); j++) for (const o of grid.get(i * 4096 + j) || []) { const dx = x - o.x, dz = z - o.z; if (o.r ? Math.hypot(dx, dz) < o.r + r : Math.hypot(Math.max(0, Math.abs(dx * o.c - dz * o.s) - o.hx), Math.max(0, Math.abs(dx * o.s + dz * o.c) - o.hz)) < r) return true; } return false; }; // 当たり判定用 {x,z,r}
-  const canopy = []; const put = (k, x, z, s, hard, yy) => { const y = yy ?? height(x, z), big = k < 7; if (s > .4) canopy.push(k < 3 ? [x, z, 2.9 * s, y + 2.4 * s, y + 9.5 * s] : k < 5 ? [x, z, 1.9 * s, y + 2.9 * s, y + 14 * s] : k < 7 ? [x, z, 2.5 * s, y + 2 * s, y + 7 * s] : [x, z, .8 * s, y - 1, y + .72 * s]); const m = new THREE.Matrix4().compose(V(x, y - .05, z), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), r() * TAU), V(s, s * (.9 + r() * .2), s)); kinds[k].items.push({ x, z, m }); if (hard) { trunks.push({ x, z, r: hard * s }); solid.push([x, z, hard * s, y - 1, y + 6]); canopy.push([x, z, hard * s + .12, y - 1, y + 6]); } else if (k > 6) solid.push([x, z, .66 * s, y - .5, y + .72 * s]); };
+  const canopy = []; let pr = r; const put = (k, x, z, s, hard, yy) => { if (pr === r && (inPark(x, z, 1.5) || (inPark(x, z, 3.5) && z > 100))) { r(); r(); return; } /* 遊園地の敷地は切り開く（ほかの森の並びは変えない） */ const y = yy ?? height(x, z), big = k < 7; if (s > .4) canopy.push(k < 3 ? [x, z, 2.9 * s, y + 2.4 * s, y + 9.5 * s] : k < 5 ? [x, z, 1.9 * s, y + 2.9 * s, y + 14 * s] : k < 7 ? [x, z, 2.5 * s, y + 2 * s, y + 7 * s] : [x, z, .8 * s, y - 1, y + .72 * s]); const m = new THREE.Matrix4().compose(V(x, y - .05, z), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), pr() * TAU), V(s, s * (.9 + pr() * .2), s)); kinds[k].items.push({ x, z, m }); if (hard) { trunks.push({ x, z, r: hard * s }); solid.push([x, z, hard * s, y - 1, y + 6]); canopy.push([x, z, hard * s + .12, y - 1, y + 6]); } else if (k > 6) solid.push([x, z, .66 * s, y - .5, y + .72 * s]); };
   // 森・山
   const step = Q.trees; for (let z = -HW + 8; z < 200; z += step) for (let x = -HW + 8; x < HW - 8; x += step) {
-    const X = x + (r() - .5) * step * .95, Z = z + (r() - .5) * step * .95, f = maskAt(X, Z, 2), h = height(X, Z); if (maskAt(X, Z, 3) > .1 || Math.abs(X - riverX(Z)) < riverW(Z) + 2.5 || h < 1.2) continue;
-    if (Math.hypot(X - SHRINE.x, Z - SHRINE.z) < SHRINE.r - 5 || bump(X, Z, .5) || town.keep.some(k => Math.hypot(X - k[0], Z - k[1]) < k[2]) || Object.values(HUBS).some(u => Math.hypot(X - u.x, Z - u.z) < 5)) continue; const nY = height(X + 1.5, Z) - height(X - 1.5, Z), nZ = height(X, Z + 1.5) - height(X, Z - 1.5); if (Math.hypot(nY, nZ) > 3.4) continue;
+    const X = x + (r() - .5) * step * .95, Z = z + (r() - .5) * step * .95, pk = inPark(X, Z, 7), f = pk ? 1 : maskAt(X, Z, 2), h = height(X, Z); if ((!pk && maskAt(X, Z, 3) > .1) || Math.abs(X - riverX(Z)) < riverW(Z) + 2.5 || h < 1.2) continue;
+    if (Math.hypot(X - SHRINE.x, Z - SHRINE.z) < SHRINE.r - 5 || (!(inPark(X, Z, 1.5) || (inPark(X, Z, 3.5) && Z > 100)) && bump(X, Z, .5)) || town.keep.some(k => Math.hypot(X - k[0], Z - k[1]) < k[2]) || Object.values(HUBS).some(u => Math.hypot(X - u.x, Z - u.z) < 5)) continue; const nY = height(X + 1.5, Z) - height(X - 1.5, Z), nZ = height(X, Z + 1.5) - height(X, Z - 1.5); if (Math.hypot(nY, nZ) > 3.4) continue;
     const cl = noise2(X * .03, Z * .03, 90) * .5 + .5; if (r() > f * (.55 + .5 * cl) * (1 - smooth(85, 130, h))) { if (f > .3 && r() < .24) put(8, X, Z, .6 + r() * .7); continue; }
     const con = h > 34 ? .8 : noise2(X * .018, Z * .018, 91) > .12 ? .75 : .12; put(r() < con ? 3 + (r() * 2 | 0) : r() * 3 | 0, X, Z, .72 + r() * .55, .245);
   }
@@ -68,6 +68,7 @@ export function buildFlora(scene, town, Q) {
   for (const g of town.greens) { if (g[5] == null) { const R = g[2] > 6 ? .70 * g[3] : .45; if (bump(g[0], g[1], R)) { let ok = false; for (let a = 0; a < 12 && !ok; a++) { const X = g[0] + Math.cos(a / 12 * TAU) * .8, Z = g[1] + Math.sin(a / 12 * TAU) * .8; if (!bump(X, Z, R)) { g[0] = X; g[1] = Z; ok = true; } } if (!ok) continue; } } put(g[2], g[0], g[1], g[3], g[4], g[5]); }
   for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + .4; if (Math.abs(Math.sin(a)) < .3 && Math.cos(a) > 0) continue; put(3 + i % 2, SHRINE.x + Math.cos(a) * (SHRINE.r - 2), SHRINE.z + Math.sin(a) * (SHRINE.r - 2), 1.15 + r() * .3, .3); }
 
+  pr = rng(515); for (const g of town.parkGreens) if (!bump(g[0], g[1], g[2] > 6 ? .5 : .4)) put(g[2], g[0], g[1], g[3], g[4]); pr = r;
   const lodInst = kinds.map(k => k.g.map((g, l) => { const cap = l ? k.items.length : Math.min(k.items.length, 150); return g.map((geo, part) => { const im = new THREE.InstancedMesh(geo, part ? k.leaf : k.bark, Math.max(1, cap)); im.count = 0; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; if (part) im.customDepthMaterial = depth(k.t); scene.add(im); return im; }); }));
   const last = V(1e9, 0, 0), dirL = V(0, 0, 0), dir = V(0, 0, 0);
   const updTrees = cam => { cam.getWorldDirection(dir); if (last.distanceTo(cam.position) < 3 && dir.dot(dirL) > .94) return; last.copy(cam.position); dirL.copy(dir); const cx = cam.position.x, cz = cam.position.z, near = Q.near * Q.near;

@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>猫の一日</title>
-<meta name="description" content="顔も体つきも違う22匹（設定で200匹まで）の猫が、集会所を起点に森・山・港町・砂浜・川辺を歩き回る一日を眺める3Dシミュレーション。猫どうしに好き嫌いがあり、230種以上の仕草を見せます。">
+<meta name="description" content="顔も体つきも違う22匹（設定で200匹まで）の猫が、集会所を起点に森・山・港町・砂浜・川辺、そして「猫の遊園地」を歩き回る一日を眺める3Dシミュレーション。猫どうしに好き嫌いがあり、230種以上の仕草を見せます。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="猫の一日">
-<meta property="og:description" content="顔も体つきも違う22匹（設定で200匹まで）の猫が、集会所を起点に森・山・港町・砂浜・川辺を歩き回る一日を眺める3Dシミュレーション。猫どうしに好き嫌いがあり、230種以上の仕草を見せます。">
+<meta property="og:description" content="顔も体つきも違う22匹（設定で200匹まで）の猫が、集会所を起点に森・山・港町・砂浜・川辺、そして「猫の遊園地」を歩き回る一日を眺める3Dシミュレーション。猫どうしに好き嫌いがあり、230種以上の仕草を見せます。">
 <meta property="og:url" content="https://mergelog.github.io/cat-sim/">
 <meta property="og:image" content="https://mergelog.github.io/cat-sim/docs/screenshot.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -66,6 +66,7 @@ nav{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 #bookList div{display:flex;flex-wrap:wrap;gap:6px}
 #bookList button{min-height:36px;padding:5px 12px;border-radius:18px;background:#343a2b;font-size:13px;text-align:left}
 #bookList button:hover:enabled{background:#4b533d}#bookList button.seen{background:#e9dfc0;color:#22261a}#bookList button:disabled{cursor:default}
+#rides{display:grid;gap:8px;margin:14px 0}#rides button{display:grid;gap:2px;text-align:left;min-height:58px;padding:9px 14px;border-radius:12px;background:#343a2b}#rides button:hover{background:#4b533d}#rides b{font-size:16px}#rides span{font-size:13px;opacity:.85}#overlook{background:#e9dfc0;color:#22261a}
 #opts label{display:grid;gap:6px;margin-top:20px;font-weight:500}
 #opts select{min-height:44px;font-size:16px;background:#343a2b;border-radius:10px;padding:0 12px}
 input[type=range]{width:100%;height:44px;margin:0;accent-color:#ffd98a}
@@ -96,13 +97,14 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:#ffd98a}
   <div id="top"><h1 class="ser">猫の一日</h1>
     <nav>
       <div class="seg" id="modes" role="group" aria-label="カメラ"><button data-m="auto" aria-pressed="true">自動</button><button data-m="follow">追従</button><button data-m="eye">猫目線</button><button data-m="free">自由</button></div>
-      <button class="pill" id="bookBtn" aria-expanded="false">仕草図鑑</button><button class="pill" id="optsBtn" aria-expanded="false">時刻・設定</button><button class="pill" id="hideBtn">表示を消す</button>
+      <button class="pill" id="parkBtn" aria-expanded="false">遊園地</button><button class="pill" id="bookBtn" aria-expanded="false">仕草図鑑</button><button class="pill" id="optsBtn" aria-expanded="false">時刻・設定</button><button class="pill" id="hideBtn">表示を消す</button>
     </nav></div>
   <p id="hint"></p>
   <div id="cap" aria-live="off"><p id="when"><span id="clock" class="ser">6:00</span><span id="place"></span></p><p id="who" class="ser"></p><p id="act"></p><small id="breed"></small><small id="note"></small></div>
   <div id="map" aria-label="地図"><canvas></canvas><button data-k="min" aria-expanded="true">最小化</button><button data-k="big" aria-pressed="false">拡大</button><button data-k="me" hidden>追いかける</button><div class="z"><button data-k="in" aria-label="地図を拡大">+</button><button data-k="out" aria-label="地図を縮小">−</button></div></div>
   <div id="bar"><div id="cats" role="group" aria-label="猫を選ぶ"></div></div>
   <section class="panel" id="book" aria-label="仕草図鑑"><header><h2 class="ser">仕草図鑑</h2><button class="close">閉じる</button></header><p>見た仕草 <b id="seenN"></b>。名前を押すと、いま映っている猫がその場でやってみせます。</p><div id="bookList"></div></section>
+  <section class="panel" id="park" aria-label="猫の遊園地"><header><h2 class="ser">猫の遊園地</h2><button class="close">閉じる</button></header><p>港町と川のあいだにあります。遊具を選ぶと、いま映っている猫（<b id="parkWho"></b>）を連れていきます。ほかの猫も、気が向くと遊びに来ます。</p><div id="rides"></div><button class="pill" id="overlook">園内を見わたす</button></section>
   <section class="panel" id="opts" aria-label="時刻・設定"><header><h2 class="ser">時刻・設定</h2><button class="close">閉じる</button></header>
     <label for="time">時刻<input type="range" id="time" min="0" max="23.99" step="0.05"></label>
     <label for="speed">時間の流れ<select id="speed"><option value="1">現実と同じ</option><option value="60" selected>1日を24分で</option><option value="240">1日を6分で</option><option value="0">止める（猫は動きます）</option></select></label>

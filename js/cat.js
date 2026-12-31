@@ -333,8 +333,8 @@ export function groundShade(v, a, dt) {
 }
 // 体の下側の皮膚の点を数十個ひろい、寝そべった時に床へぴったり着ける基準にする
 function underside(d, rig) {
-  const out = [[], []], set = [[BI.chest, BI.sp1], [BI.sp2, BI.sp3, BI.pelvis, BI.belly]], n = d.pos.length / 3, bin = [new Map(), new Map()];
-  for (let i = 0; i < n; i++) { let m = 0, b = 0; for (let j = 0; j < 4; j++) if (d.sw[i * 4 + j] > m) { m = d.sw[i * 4 + j]; b = d.si[i * 4 + j]; } const s = set[0].includes(b) ? 0 : set[1].includes(b) ? 1 : -1; if (s < 0) continue; const z = Math.floor(d.pos[i * 3 + 2] / (.022 * rig.S)), l = bin[s].get(z) || bin[s].set(z, []).get(z); l.push(i); }
+  const out = [[], []], set = [[BI.chest], [BI.pelvis, BI.sp1]], n = d.pos.length / 3, bin = [new Map(), new Map()];
+  for (let i = 0; i < n; i++) { let m = 0, b = 0; for (let j = 0; j < 4; j++) if (d.sw[i * 4 + j] > m) { m = d.sw[i * 4 + j]; b = d.si[i * 4 + j]; } const s = set[0].includes(b) ? 0 : set[1].includes(b) ? 1 : -1; if (s < 0 || (s === 0 && d.pos[i * 3 + 2] > rig.pos[BI.chest][2] + .022 * rig.S)) continue; /* 胸の飾り毛は数えない */ const z = Math.floor(d.pos[i * 3 + 2] / (.022 * rig.S)), l = bin[s].get(z) || bin[s].set(z, []).get(z); l.push(i); }
   for (const s of [0, 1]) for (const l of bin[s].values()) { l.sort((a, b) => d.pos[a * 3 + 1] - d.pos[b * 3 + 1]); for (const i of [l[0], l[Math.min(l.length - 1, 5)]]) { const w = []; let t = 0; for (let j = 0; j < 4; j++) t += d.sw[i * 4 + j]; for (let j = 0; j < 4; j++) if (d.sw[i * 4 + j]) { const b = d.si[i * 4 + j], p = rig.pos[b]; w.push([b, d.sw[i * 4 + j] / t, d.pos[i * 3] - p[0], d.pos[i * 3 + 1] - p[1], d.pos[i * 3 + 2] - p[2]]); } out[s].push(w); } }
   return out;
 }

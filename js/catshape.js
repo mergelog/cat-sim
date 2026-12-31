@@ -266,6 +266,10 @@ export function buildCat(cat, lod, dens = 1) {
       const w = wt(D[q], (face ? .0009 : .005) * S); if (w > .004) { add(BI.jaw, w * (z < headZ + 26 * hk ? .5 : 1)); info.jaw += w; info.head += w; }
     }
     const lx = x / hk, ly = (y - J.head[1]) / hk, lz = (z - headZ) / hk;
+    if (headish) { // 顔と頭蓋は一枚の硬い骨。首の骨に引かれると、頭を反らした時にまぶたや口が眼球・舌からずれる
+      const k = 1 - Math.max(smooth(6, 28, lz) * smooth(-30, -10, ly), smooth(22, 52, lz), smooth(2, 20, ly) * smooth(-9, 6, lz)); let t = 0;
+      if (k < 1) for (const n of ['chest', 'neck1', 'neck2']) { const i = BI[n], w = bw.get(i); if (w) { bw.set(i, w * k); t += w * (1 - k); } }
+      if (t) { const h = bw.get(BI.head) || 0, j = bw.get(BI.jaw) || 0, m = h + j; if (m > 1e-6) { bw.set(BI.head, h + t * h / m); if (j) bw.set(BI.jaw, j + t * j / m); } else bw.set(BI.head, t); } }
     if (info.head > 0) { const c = norm([x - nTip[0], y - nTip[1], z - nTip[2]]); const w = info.head * 1.2; cx += c[0] * w; cy += c[1] * w; cz += c[2] * w; }
     if (info.limb) info.limbT /= info.limb; if (info.tail) info.tailT /= info.tail;
     const sum = info.head + info.limb + info.tail + info.trunk || 1;
@@ -286,8 +290,8 @@ export function buildCat(cat, lod, dens = 1) {
     if (headish) for (let i = 0; i < 2; i++) { const e = sh.lidAt(i, x, y, z); if (e.r > 1.75 || e.lz < 0) continue; const pr = Math.pow(Math.max(0, 1 - e.t * e.t), .6), k = smooth(1.75, 1.25, e.r);
       if (e.el > e.mid) lidW = pr * k * smooth(1.05, 0, e.el - e.up); else lidW = -pr * k * smooth(.75, 0, e.lo - e.el);
       const mm = e.f * er / hk; rim = Math.max(rim, smooth(2.1, .9, mm + (e.r - 1.03) * 3) * smooth(1.35, 1.2, e.r)); if (e.r < 1.10 && mm < .5) rim = 1; info.eyeMM = mm; info.eyeT = e.t; }
-    const inMouth = face && lz > mz - 12 && info.jaw > 0 && (() => { // 口の中（上下が向き合う面）
-      const up = D[N + 2] > d0 + .0015 * S; let jd = 1; for (let q = N; q < all.length; q++) jd = Math.min(jd, D[q]); return up ? (n[1] < -.35 && ly > -21 + my && lz > mz - 10 && lz < mz + 15 && Math.abs(lx) < 8.5 && jd < 17 * hk) : (n[1] > .40 && n[2] < .75 && Math.abs(lx) < 8.5); })();
+    const inMouth = face && lz > mz - 16 && info.jaw > 0 && (() => { // 口の中（上下が向き合う面）
+      let jd = 1; for (let q = N; q < all.length; q++) jd = Math.min(jd, D[q]); if (n[1] > .25 && jd < 5 * hk && n[2] < .75 && Math.abs(lx) < 9.5) return true; { let hd = 1; for (const q of act[v]) if (P[q].g === 2) hd = Math.min(hd, D[q]); if (hd < 7 * hk && jd < 7 * hk && lz < mz + 9 && n[2] > .1 && Math.abs(lx) < 10.5) return true; } /* 口の奥：上下のあごのあいだの膜 */ const up = D[N + 2] > d0 + .0015 * S; return up ? (n[1] < -.35 && ly > -21 + my && lz > mz - 10 && lz < mz + 15 && Math.abs(lx) < 8.5 && jd < 17 * hk) : (n[1] > .40 && n[2] < .75 && Math.abs(lx) < 8.5); })();
     let [c, tick] = coat(x, y, z, info);
     if (inMouth) { const dk = lerp(.35, 1, smooth(mz - 8, mz + 10, lz)); c = [.42 * dk, .13 * dk, .12 * dk]; len = 0; tick = 0; }
     if (rim > 0) { const dk = srgb(cat.nose).map((q, i) => q * (cat.coat.liner ?? .22) + [.004, .003, .002][i]); c = c.map((q, i) => lerp(q, dk[i], rim * .94)); len *= 1 - rim; tick *= 1 - rim; }

@@ -4,6 +4,7 @@ import { clamp, lerp, rng, srgb, TAU } from './util.js';
 import { stdMat, U } from './env.js';
 import { HUBS } from './social.js';
 import { addBox, addCyl, solids } from './solid.js';
+import { park, buildPark } from './park.js';
 import { height, coastZ, riverX, riverW, riverY, TOWN, SHRINE, PORT, STREETS_X, STREETS_Z, maskAt } from './terrain.js';
 export const M = { plain: 0, wood: 1, tile: 2, plaster: 3, block: 4, glass: 5, shoji: 6, stone: 7, metal: 8, lacquer: 9, rope: 10, lamp: 11, cloth: 12 };
 
@@ -158,6 +159,7 @@ B.tag = { walk: true };       B.box(5, 0, -2, 3.2, .15, .16, 0x8d7a5c, M.wood); 
     const cx = H.x - ax * 2.5 + bx * 1.0, cz = H.z - az * 2.5 + bz * 1.0, C = bld(cx, cz).at(cx, gy(cx, cz), cz, a0 + .2); C.box(0, 0, 0, .62, .03, .46, 0xb08d5e, M.cloth); C.box(0, 0, .23, .62, .26, .012, 0xb8956a, M.cloth); C.box(0, 0, -.23, .62, .26, .012, 0xb8956a, M.cloth); C.box(.31, 0, 0, .012, .26, .46, 0xa9865a, M.cloth); C.box(-.31, 0, 0, .012, .26, .46, 0xa9865a, M.cloth); C.box(0, .03, 0, .56, .03, .40, 0x7d95a8, M.cloth); col(cx - .34, cz - .34, cx + .34, cz + .34, 0, gy(cx, cz) + .26);
     const wx = H.x - ax * 2.6 - bx * 1.0, wz = H.z - az * 2.6 - bz * 1.0, qa = Math.round(a0 / (Math.PI / 2)), od = qa % 2 !== 0, D = bld(wx, wz).at(wx, gy(wx, wz), wz, qa * Math.PI / 2); D.box(0, 0, 0, .9, .42, .6, 0x96754f, M.wood); const p = plat(wx - (od ? .27 : .42), wz - (od ? .42 : .27), wx + (od ? .27 : .42), wz + (od ? .42 : .27), gy(wx, wz) + .42, 'crate', { small: 1 }); col(wx - .45, wz - .32, wx + .45, wz + .32, 0, gy(wx, wz) + .42); poi('high', wx, wz, { plat: p, yaw: a0 }); }
 
+  const parkGreens = []; park.stdMat = stdMat; buildPark({ scene, Builder, M, bld, plat, poi, dish, lamps, greens: parkGreens });
   const mat = stdMat({ vertexColors: true, roughness: .85 }, { key: 'town', vertHead: 'attribute float mid;varying float vMid;varying vec2 vU2;', vert: 'vMid=mid;vU2=uv;', fragHead: `varying float vMid;varying vec2 vU2;float tH=0.,tR=.85;vec3 tE=vec3(0.);
 float ln(float x,float w){float f=abs(fract(x)-.5);return smoothstep(.5-w,.5,f);}`,
     frag: `{int k=int(vMid+.5);vec2 u=vU2;vec3 c=diffuseColor.rgb;float dist=length(vWPos-cameraPosition),dt=1.-smoothstep(12.,60.,dist);float n=vn(u*3.),n2=vn(u*14.);
@@ -175,7 +177,7 @@ float ln(float x,float w){float f=abs(fract(x)-.5);return smoothstep(.5-w,.5,f);
  else if(k==11){tE=c*mix(.05,2.6,uNight);}
  else{c*=.8+.3*n;}
  diffuseColor.rgb=c;}`, rough: 'roughnessFactor=tR;', normal: `{vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);vec3 R1=cross(dy,normal),R2=cross(normal,dx);float dt=dot(dx,R1);vec2 dh=vec2(dFdx(tH),dFdy(tH))*.010;vec3 gr=sign(dt)*(dh.x*R1+dh.y*R2);normal=normalize(abs(dt)*normal-gr);}`, end: 'outgoingLight+=tE;' });
-  for (const b of Bs.values()) scene.add(b.mesh(mat));
+  for (const b of Bs.values()) scene.add(b.mesh(mat)); park.finish(mat);
 
   // --- 森・山・川・浜の過ごし場所 ---
   const spot = (type, x, z, o) => poi(type, x, z, o);
@@ -183,5 +185,5 @@ float ln(float x,float w){float f=abs(fract(x)-.5);return smoothstep(.5-w,.5,f);
   for (const [z, s] of [[60, -1], [30, 1], [90, 1], [-10, -1], [-70, -1], [140, -1]]) { const x = riverX(z) + s * (riverW(z) + 1.0); let X = x; while (Math.abs(X - riverX(z)) < 30 && height(X, z) < riverY(z) + .06) X += s * .25; { let w = X; while (Math.abs(w - riverX(z)) > .3 && height(w, z) > riverY(z) - .025) w -= s * .03; spot('water', w, z, { yaw: s > 0 ? -Math.PI / 2 : Math.PI / 2, bowl: { x: w, y: riverY(z) + .004, z } }); } spot('sun', X + s * 6, z + 3); spot('grass', X + s * 9, z - 3); spot('look', X + s * 5, z - 5, { yaw: s > 0 ? -Math.PI / 2 : Math.PI / 2 }); spot('play', X + s * 11, z + 5); spot('hunt', X + s * 8, z + 8); spot('sniff', X + s * 12, z); spot('bed', X + s * 13, z + 2); }
   dish('food', riverX(60) - 18, 66, .6, 0x4d7a57, false); dish('food', riverX(30) + 16, 24, -.4, 0xa8483a, false); spot('dig', riverX(30) + 14, 34); spot('social', riverX(60) - 14, 54);
   for (const x of [-40, -10, 20, 50, 80, 150, 190]) { const c = coastZ(x); spot('beach', x, c - 6, { yaw: 0 }); spot('sun', x + 8, c - 20); spot('play', x + 4, c - 14); spot('dig', x - 7, c - 18); spot('look', x - 3, c - 27, { yaw: 0 }); spot('bed', x + 10, c - 36); spot('sniff', x + 12, c - 10); spot('grass', x - 5, c - 44); } dish('food', 36, 172, .3, 0xc9c6bd, false); spot('social', 28, coastZ(28) - 22);
-  return { boxes, plats, greens, lamps, pois, keep };
+  return { boxes, plats, greens, parkGreens, lamps, pois, keep };
 }

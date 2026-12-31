@@ -1,5 +1,6 @@
 // 左下の地図：地形・道・建物を一度だけ描き、猫とカメラの位置を重ねる
-import { W, HW, height, mask, MS, coastZ, riverX, riverW, PATHS, TOWN } from './terrain.js';
+import { park, SLIDE } from './park.js';
+import { W, HW, height, mask, MS, coastZ, riverX, riverW, PATHS, TOWN, PARK } from './terrain.js';
 import { HUBS } from './social.js';
 import { clamp, lerp, smooth } from './util.js';
 const N = 1024, K = N / W;
@@ -8,16 +9,29 @@ export async function bakeMap(town, tick) {
   for (let j = 0; j < N; j++) { const z = (j + .5) / K - HW; for (let i = 0; i < N; i++) { const x = (i + .5) / K - HW, h = height(x, z), o = ((j * MS / N | 0) * MS + (i * MS / N | 0)) * 4, sand = mask[o + 1] / 255, f = mask[o + 2] / 255; let q; if ((z > 150 && h < 0) || Math.abs(x - riverX(z)) < riverW(z) * .92) q = mx([158, 208, 238], [126, 186, 226], z > 150 ? clamp(-h / 5) : 0); else { q = mx([222, 236, 206], [182, 217, 180], f); q = mx(q, [245, 233, 200], sand * .9); if (x > TOWN.x0 && x < TOWN.x1 && z > TOWN.z0 && z < TOWN.z1) q = mx(q, [240, 238, 230], .75); q = mx(q, [214, 206, 190], smooth(60, 120, h) * .7); const s = (height(x - 3, z - 3) - height(x + 3, z + 3)) * .055, k = clamp(1 - s * .5, .72, 1.12); q = q.map(v => v * k); } const p = (j * N + i) * 4; d[p] = q[0]; d[p + 1] = q[1]; d[p + 2] = q[2]; d[p + 3] = 255; } if (j % 128 === 0) await tick(); }
   g.putImageData(im, 0, 0); const X = v => (v + HW) * K; g.lineCap = 'round';
   for (const pass of [0, 1]) for (const [a, b, e, f, w, k] of PATHS) { g.beginPath(); g.moveTo(X(a), X(b)); g.lineTo(X(e), X(f)); const pv = k > .7; g.lineWidth = Math.max(pv ? w * K : 1.5, 1.6) + (pass ? 0 : 1.5); g.strokeStyle = pass ? (pv ? '#ffffff' : '#fbf5e4') : (pv ? '#cfcabd' : '#cdbf9d'); if (!pv && pass === 0) continue; g.stroke(); }
-  g.lineWidth = .7; for (const b of town.boxes) { const w = b.x1 - b.x0, h = b.z1 - b.z0; if (w * h < 14) continue; g.fillStyle = '#d9d2c5'; g.strokeStyle = '#b8b0a1'; g.fillRect(X(b.x0), X(b.z0), w * K, h * K); g.strokeRect(X(b.x0), X(b.z0), w * K, h * K); }
+  g.lineWidth = .7; for (const b of town.boxes) { const w = b.x1 - b.x0, h = b.z1 - b.z0; if (w * h < 14 || b.park) continue; g.fillStyle = '#d9d2c5'; g.strokeStyle = '#b8b0a1'; g.fillRect(X(b.x0), X(b.z0), w * K, h * K); g.strokeRect(X(b.x0), X(b.z0), w * K, h * K); }
   return c;
 }
 const LABELS = [['港町', -52, 124, 13], ['港', -84, 194, 12], ['丘の神社', -232, 24, 12], ['森', -40, -96, 14], ['山', 10, -300, 15], ['砂浜', 28, 196, 12], ['川', 168, 20, 12], ['海', -10, 330, 16], ['公園', -26, 88, 11]];
+// 遊園地の遊具を、地図の上に線画で描く。広く見ている時は、観覧車のしるしだけにする
+const SL = Array.from({ length: 24 }, (_, i) => SLIDE.at(i / 23 * SLIDE.L));
+function drawPark(g, X, Z, s, text) {
+  const W = park.wheel, cx = X(PARK.cx), cz = Z(PARK.cz); g.lineCap = g.lineJoin = 'round';
+  if (s > 1.15) { g.fillStyle = 'rgba(247,226,196,.75)'; g.strokeStyle = '#d58a5a'; g.lineWidth = 1.2; g.beginPath(); g.roundRect(X(PARK.x0), Z(PARK.z0), (PARK.x1 - PARK.x0) * s, (PARK.z1 - PARK.z0) * s, 3 * s); g.fill(); g.stroke();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cz, 5.6 * s, 0, 7); g.fill(); g.fillRect(X(89.3), cz, 3.4 * s, 13 * s);
+    g.fillStyle = '#e3b067'; g.strokeStyle = '#8a5630'; g.lineWidth = Math.max(1, .25 * s); g.beginPath(); for (const [i, [x, z]] of [[79.4, 82.2], [80, 80.2], [81.8, 81.9], [85.2, 81.9], [87, 80.2], [87.6, 82.2], [87.6, 88.4], [79.4, 88.4]].entries()) g[i ? 'lineTo' : 'moveTo'](X(x), Z(z)); g.closePath(); g.fill(); g.stroke();
+    for (const [x, r] of [[79.3, 1.4], [83.1, 1.3]]) { g.fillStyle = '#d2c4ab'; g.beginPath(); g.arc(X(x), Z(97.5), r * s, 0, 7); g.fill(); g.stroke(); }
+    g.strokeStyle = '#b8463a'; g.lineWidth = Math.max(1.6, .7 * s); g.beginPath(); SL.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](X(p.x), Z(p.z))); g.stroke(); g.fillStyle = '#3f6f9c'; g.beginPath(); g.arc(X(100), Z(93), 1.2 * s, 0, 7); g.fill(); }
+  const big = s > 1.15, x = big ? X(W.cx) : cx, y = big ? Z(W.cz) : cz, r = big ? Math.max(9, 5.4 * s) : 10; g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r + 1.5, 0, 7); g.fill(); g.strokeStyle = '#b8463a'; g.lineWidth = 1.8; g.beginPath(); g.arc(x, y, r * .8, 0, 7); for (let i = 0; i < 5; i++) { const a = W.a + i * .6283; g.moveTo(x + Math.sin(a) * r * .8, y - Math.cos(a) * r * .8); g.lineTo(x - Math.sin(a) * r * .8, y + Math.cos(a) * r * .8); } g.stroke(); for (let i = 0; i < 10; i++) { const a = W.a + i * .6283; g.fillStyle = ['#b8463a', '#d3a03c', '#5b8a68', '#3f79ad', '#c27a86'][i % 5]; g.beginPath(); g.arc(x + Math.sin(a) * r * .8, y + Math.cos(a) * r * .8, r * .17, 0, 7); g.fill(); }
+  text('猫の遊園地', cx, big ? Z(PARK.z0) - 9 : y - r - 10, 12.5, '#9c3d22'); if (s > 4.5) for (const [t, a, b] of [['猫ハウス', 83.5, 90.6], ['キャットタワー', 81.2, 101.2], ['すべり台', 105, 100.4], ['観覧車', W.cx, 90.6]]) text(t, X(a), Z(b), 11.5, '#5a4632');
+  return big ? [X(PARK.x0), Z(PARK.z0) - 16, X(PARK.x1), Z(PARK.z1)] : [x - 22, y - 26, x + 22, y + 14];
+}
 export class MiniMap {
   constructor(el, base, o) {
     this.el = el; this.base = base; this.o = o; this.c = el.querySelector('canvas'); this.g = this.c.getContext('2d'); this.x = 0; this.z = 0; this.s = 1.5; this.ts = 1.5; this.fol = true; this.t = 0; this.pins = [];
     const b = n => el.querySelector(`[data-k=${n}]`); b('in').onclick = () => { this.ts = Math.min(9, this.ts * 1.7); }; b('out').onclick = () => { this.ts = Math.max(.34, this.ts / 1.7); }; this.cb = b('me'); this.cb.onclick = () => { this.fol = true; }; b('big').onclick = e => { const on = el.classList.toggle('big'); e.currentTarget.textContent = on ? '縮小' : '拡大'; e.currentTarget.setAttribute('aria-pressed', on); };
     let p = null, mv = 0; this.c.addEventListener('pointerdown', e => { p = [e.clientX, e.clientY]; mv = 0; try { this.c.setPointerCapture(e.pointerId); } catch { } }); this.c.addEventListener('pointermove', e => { if (!p) { this.hover(e); return; } const dx = e.clientX - p[0], dy = e.clientY - p[1]; mv += Math.abs(dx) + Math.abs(dy); if (mv > 5) { this.fol = false; this.x -= dx / this.s; this.z -= dy / this.s; } p = [e.clientX, e.clientY]; });
-    this.c.addEventListener('pointerup', e => { if (p && mv <= 5) { const h = this.hit(e, 20); if (h) { this.fol = true; o.pick(h.a); } } p = null; }); this.c.addEventListener('pointercancel', () => { p = null; }); this.c.addEventListener('wheel', e => { e.preventDefault(); this.ts = clamp(this.ts * Math.exp(-e.deltaY * .0015), .34, 9); }, { passive: false }); this.c.addEventListener('pointerleave', () => { this.hv = null; });
+    this.c.addEventListener('pointerup', e => { if (p && mv <= 5) { const h = this.hit(e, 20); const q = this.c.getBoundingClientRect(), x = e.clientX - q.left, y = e.clientY - q.top, k = this.pk; if (h) { this.fol = true; o.pick(h.a); } else if (k && x > k[0] && x < k[2] && y > k[1] && y < k[3]) { this.fol = true; o.park(); } } p = null; }); this.c.addEventListener('pointercancel', () => { p = null; }); this.c.addEventListener('wheel', e => { e.preventDefault(); this.ts = clamp(this.ts * Math.exp(-e.deltaY * .0015), .34, 9); }, { passive: false }); this.c.addEventListener('pointerleave', () => { this.hv = null; });
   }
   hit(e, r) { const q = this.c.getBoundingClientRect(), x = e.clientX - q.left, y = e.clientY - q.top; let b = null, m = r; for (const p of this.pins) { const d = Math.hypot(p.x - x, p.y - y); if (d < m) { m = d; b = p; } } return b; }
   hover(e) { const h = this.hit(e, 16); this.hv = h?.a || null; this.c.style.cursor = h ? 'pointer' : 'grab'; }
@@ -26,6 +40,7 @@ export class MiniMap {
     const k = this.on ? 1 - Math.exp(-step * 5) : 1; this.on = true; if (this.fol) { this.x += (T.x - this.x) * k; this.z += (T.z - this.z) * k; } this.s += (this.ts - this.s) * k; this.cb.hidden = this.fol; const s = this.s, X = x => w / 2 + (x - this.x) * s, Z = z => h / 2 + (z - this.z) * s; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = this.z > 200 ? '#7ebae2' : '#cfe3c6'; g.fillRect(0, 0, w, h); g.imageSmoothingEnabled = true; g.drawImage(this.base, X(-HW), Z(-HW), W * s, W * s);
     const text = (t, x, y, f, col, a = 'center') => { g.font = `500 ${f}px "Zen Kaku Gothic New","Hiragino Kaku Gothic ProN",sans-serif`; g.textAlign = a; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.92)'; g.strokeText(t, x, y); g.fillStyle = col; g.fillText(t, x, y); };
     for (const [t, x, z, f] of LABELS) if (s > .5 || f > 13) text(t, X(x), Z(z), f, t === '海' || t === '川' ? '#2f6f9e' : '#4a5343');
+    this.pk = drawPark(g, X, Z, s, text);
     for (const q in HUBS) { const u = HUBS[q], x = X(u.x), y = Z(u.z); g.beginPath(); g.arc(x, y, 9, 0, 7); g.fillStyle = '#b5452f'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); g.fillStyle = '#fff'; for (const [a, b, r] of [[0, 1.6, 2.7], [-3.2, -1.2, 1.25], [-1.1, -3, 1.3], [1.1, -3, 1.3], [3.2, -1.2, 1.25]]) { g.beginPath(); g.arc(x + a, y + b, r, 0, 7); g.fill(); } if (s > 1.1) text(u.name, x, y + 18, 11.5, '#8c2f1d'); }
     // カメラの向き
     const D = this.o.dir(), a = Math.atan2(D.z, D.x), cx = X(cam.position.x), cy = Z(cam.position.z), R = 34, gr = g.createRadialGradient(cx, cy, 0, cx, cy, R); gr.addColorStop(0, 'rgba(30,110,220,.55)'); gr.addColorStop(1, 'rgba(30,110,220,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, a - .42, a + .42); g.fill();
