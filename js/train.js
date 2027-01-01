@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { addBox, addCyl } from './solid.js';
 import { PARK } from './terrain.js';
 import { clamp, lerp, TAU } from './util.js';
+import { BI } from './rig.js';
+import { bodyPts, shift } from './contact.js';
+import { blocked, direct } from './nav.js';
 import { park, quad, beam, drum, ball, plate, poly, calm, free } from './park.js';
 const Y = PARK.y, DK = .40, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -21,6 +24,8 @@ export const TRACK = (() => {
   return { L, pos, at, near };
 })();
 const LEN = 1.62, PITCH = 1.46, NC = 4, OFF = i => LEN + .74 + i * PITCH, TAIL = OFF(NC - 1) + .7, ZS = 63, FRONT = ZS + (OFF(0) + OFF(NC - 1)) / 2, XS = 76.6;
+// 猫との間合い。車体の箱（原点から見た後ろ端・前端・半幅・高さ）、列車が通る幅の半分、猫が待つ線までの距離、車列の前後のはみ出し
+const HULL = [[-.76, .93, .36, 1.06], ...Array.from({ length: NC }, (_, i) => [i === NC - 1 ? -.93 : -.66, .64, .46, .68])], WAY = .52, LINE = .95, NOSE = .14, REAR = TAIL + .25;
 const TUN = [97, 104]; // 猫のトンネル（北の辺の、x の範囲）
 
 // 乗っている猫を、客車といっしょに運ぶ。向きも、地面に固定した足としっぽの位置も、いっしょに回す
@@ -33,7 +38,7 @@ const ear = (B, x, y, z, w, h, col, inn, mid) => { const s = Math.sign(x), b = [
 
 export class Train {
   constructor() {
-    this.s0 = TRACK.near(XS, FRONT).s; this.s = this.s0; this.v = 0; this.gone = 0; this.st = 'stop'; this.t = 0; this.hold = 0; this.max = 2.0; this.stuck = 0; this.hot = 0; this.clack = 0; this.len = TAIL;
+    this.s0 = TRACK.near(XS, FRONT).s; this.s = this.s0; this.v = 0; this.gone = 0; this.st = 'stop'; this.t = 0; this.hold = 0; this.max = 2.0; this.stuck = 0; this.hot = 0; this.clack = 0; this.len = TAIL; this.lap = 0; this.nearCats = []; this.fans = new Set(); this.eye = new THREE.Vector3();
     this.loco = { x: XS, z: 0, yaw: 0 }; this.cars = Array.from({ length: NC }, (_, i) => ({ i, off: OFF(i), x: XS, z: 0, yaw: 0, rider: null, wait: null, busy: null, plat: { x0: 0, x1: 0, z0: 0, z1: 0, y: Y + DK, type: 'gondola', small: 1, links: [], gnd: [] } })); this.place();
   }
   at(off, w) { const a = TRACK.pos(this.s - off + w), b = TRACK.pos(this.s - off - w); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.atan2(a[0] - b[0], a[1] - b[1])]; }
@@ -43,22 +48,59 @@ export class Train {
   }
   door(c) { return { x0: c.x - .36, x1: c.x + .36, z0: c.z - .42, z1: c.z + .42, y: Y + DK }; }
   // 駅で待つ猫のために、遠くにいる列車を、駅の少し手前まで進める（画面が暗転している間だけ使う）
-  call() { this.hold = 45; if (this.st === 'stop') return; const r = TRACK.L - this.gone; if (r > 15) { this.gone += r - 15; this.s += r - 15; this.v = Math.max(this.v, 1.6); this.place(); } }
+  call() { this.hold = 45; if (this.st === 'stop') return; const r = TRACK.L - this.gone; if (r > 15) { this.gone += r - 15; this.s += r - 15; this.v = Math.max(this.v, 1.6); this.place(); for (const [a, q] of this.around(this.agents)) { const t = TRACK.at(q.s), e = this.gapTo(q.s); if (q.d < 1.1 && e > -REAR - 1 && e < 4 && !a.plat) { const T = this.haven(a, q); if (T) { a.pos.x = T[0]; a.pos.z = T[1]; a.path = a.resume = null; } } } } }
   get riders() { return this.cars.some(c => c.rider || c.wait); }
-  // 線路の上や、渡ろうとしている猫。上にいる猫は待ち、渡ろうとする猫には待ってもらう
+  // ===== 猫と列車がぶつからないようにする =====
+  // 1) 猫は、渡り終える前に列車が来るなら手前で待つ　2) 線路の上や線路ぎわの猫は、列車が近づくと離れる。列車は手前で止まって待つ
+  // 3) それでも体が残っていれば、車体はそこへ進まない（advance）。最後に、食い込んだぶんを外へ逃がす（guard）
+  gapTo(s) { let e = (s - this.s) % TRACK.L; if (e < -TRACK.L / 2) e += TRACK.L; if (e > TRACK.L / 2) e -= TRACK.L; return e; }
+  // 体の各部を [x, z, 高さ, 半径] で並べる。尾の先まで含める
+  pts(a) { const L = [], c = Math.cos(a.yaw), s = Math.sin(a.yaw), y = a.pos.y + a.hop - Y, add = (q, r) => L.push([a.pos.x + q.x * c + q.z * s, a.pos.z - q.x * s + q.z * c, y + q.y, r]); for (const q of bodyPts(a)) add({ x: q[0], y: q[1], z: q[2] }, q[3]); if (a.solved) { for (const k of TIPS) add(a.s.p[BI[k]], .022); } else { const S = a.S; add({ x: 0, y: .2 * S, z: a.fa + .11 * S }, .03); add({ x: 0, y: .2 * S, z: -a.fb - .10 * S }, .03); add({ x: 0, y: .12 * S, z: -a.fb - .22 * S }, .03); } return L; }
+  // いまの車体に、どれだけ食い込んでいるか。pad は余白。out があれば、車体の外へ出る向きも返す
+  bite(L, pad = 0, out = null) { let m = 0; const V = [this.loco, ...this.cars]; for (let i = 0; i < V.length; i++) { const o = V[i], [z0, z1, hw, h] = HULL[i], C = Math.cos(o.yaw), K = Math.sin(o.yaw); for (const [x, z, y, r] of L) { const dx = x - o.x, dz = z - o.z; if (dx * dx + dz * dz > 2.2 || y - r > h || y + r < .07) continue; const u = dx * C - dz * K, v = dx * K + dz * C, R = r + pad, d = Math.min(hw + R - Math.abs(u), z1 + R - v, v - z0 + R); if (d > m) { m = d; if (out) { const lat = d > hw + R - Math.abs(u) - 1e-6, g = lat ? Math.sign(u) || 1 : d > z1 + R - v - 1e-6 ? 1 : -1; out.d = d; out.x = (lat ? C : K) * g; out.z = (lat ? -K : C) * g; } } } } return m; }
+  // 線路の近くにいる猫。乗っている猫と乗り降り中の猫は数えない
+  around(agents) { const N = this.nearCats; N.length = 0; for (const a of agents || []) { a.onRail = false; if (a.ride?.kind === 'train' && a.ride.ph !== 'wait' || Math.abs(a.pos.y - Y) > .75) continue; const q = TRACK.near(a.pos.x, a.pos.z); if (!q || q.d > 4.2) continue; a.onRail = q.d < 1.2; if (!a.onRail) a.hurry = false; N.push([a, q]); } return N; }
+  // これから歩く道が線路にかかる所を先読みする。[線に着くまでの道のり, 渡り終えるまでの道のり, 線路のどこか, いちばん近づく距離]
+  ahead(a, q, far) { let x = a.pos.x, z = a.pos.z, l = 0, l1 = q.d < LINE ? 0 : -1, s = q.s, m = 9; for (const p of a.path) { const L = Math.hypot(p[0] - x, p[1] - z), n = Math.max(1, Math.ceil(L / .2)); for (let i = 1; i <= n; i++) { const X = x + (p[0] - x) * i / n, Z = z + (p[1] - z) * i / n, k = TRACK.near(X, Z), d = k ? k.d : 9; l += L / n; m = Math.min(m, d); if (l1 < 0 && d < LINE) { l1 = l; s = k.s; } else if (l1 >= 0 && d >= LINE) return [l1, l, s, m]; if (l1 < 0 && l > far) return null; } x = p[0]; z = p[1]; } return l1 < 0 ? null : [l1, l + 1.5, s, m]; }
   watch(agents, dt) {
-    let gap = 99, who = null; for (const a of agents || []) { if (a.ride || a.plat || Math.abs(a.pos.y - Y) > .6) continue; const q = TRACK.near(a.pos.x, a.pos.z); if (!q || q.d > (a.speed > 1 ? 3.8 : 2.6)) continue; let e = (q.s - this.s) % TRACK.L; if (e < -TRACK.L / 2) e += TRACK.L; if (e > TRACK.L / 2) e -= TRACK.L;
-      if (q.d < .66) { if (e > -.3 && e < 9 && e < gap) { gap = e; who = a; } continue; }
-      if (this.v < .05 || e < -this.len - .5 || e > 3 + this.v * 3 || !a.path || a.jump) continue; const p = a.path[0], k = TRACK.near(p[0], p[1]); const h = TRACK.near(a.pos.x + Math.sin(a.yaw) * .7, a.pos.z + Math.cos(a.yaw) * .7); if (!k || k.d < .9 || k.u * q.u < 0 || h && h.d < q.d - .08 && h.d < 1.0) a.wait = Math.max(a.wait || 0, .3); }
-    this.stuck = gap < 2.2 && this.v < .1 ? this.stuck + dt : 0; if (this.stuck > 4 && who) { this.stuck = 0; this.bell = 1; if (!who.duet && !who.lit && !who.jump && !who.via && !who.path) who.leave(); }
+    let gap = 99, who = null; for (const [a, q] of this.around(agents)) {
+      const e = this.gapTo(q.s); if (e < -REAR - 2 || e > 26) { this.calm(a); continue; }
+      // 体のどこかが、列車の通る幅に入っているか
+      let side = 9, g = 99; if (q.d < 1.5) { const t = TRACK.at(q.s); for (const [x, z, y, r] of this.pts(a)) { if (y - r > 1.06) continue; const dx = x - t.x, dz = z - t.z, u = Math.abs(dz * t.tx - dx * t.tz) - r; if (u < side) side = u; if (u < WAY) g = Math.min(g, e + dx * t.tx + dz * t.tz - r - NOSE); } }
+      if (side < WAY && g > -.25 && g < 14 && g < gap) { gap = g; who = a; }
+      const close = e > -REAR - .3 && e < 3 + this.v * 4; if (side < WAY || q.d < LINE - .05 && !a.path) { if (close) this.leaveRail(a, q, dt); else a.railT = 0; continue; }
+      if (!a.path || a.jump || a.plat) { if (close && q.d < 2.6 && !a.path && !a.lookAt && !a.ride && !a.gest.tags.includes('sleep')) this.gaze(a); else if (!close) this.calm(a); continue; }
+      // 渡る前の猫：着く頃と渡り終える頃に、列車がそこにいるかを見くらべる
+      const P = this.ahead(a, q, 2.4 + a.speed * 1.2); if (!P || P[3] > .72) { this.calm(a); continue; } const f = this.gapTo(P[2]), v = Math.max(a.speed, a.v0 * .8, .3), vt = Math.max(this.v, .25), t0 = P[0] / v, t1 = (P[1] + .3) / v + .4, T0 = (f - 1.0) / Math.max(this.v, this.max), T1 = (f + REAR + .7) / vt;
+      if (f < -REAR - .7 || t1 < T0 || t0 > T1) { this.calm(a); continue; } if (P[0] > .12 + a.speed * a.speed / 11) continue;
+      a.wait = Math.max(a.wait || 0, .3); this.gaze(a); this.sitDown(a, T1 - t0); }
+    this.stuck = gap < 2.2 && this.v < .1 ? this.stuck + dt : 0; if (this.stuck > 1.2 && who && !(this.rang > 0)) { this.bell = 1; this.rang = 6; } this.rang = (this.rang || 0) - dt;
     return gap; }
+  // 通りすぎる列車を目で追う
+  gaze(a) { if (!a.lookAt) { a.lookAt = this.eye; this.fans.add(a); } a.fanT = .5; } calm(a) { a.railT = 0; }
+  unfan(dt) { for (const a of this.fans) if ((a.fanT -= dt) < 0 || a.lookAt !== this.eye) { if (a.lookAt === this.eye) a.lookAt = null; this.fans.delete(a); } }
+  // 長く待つ時は、腰をおろして待つこともある
+  sitDown(a, t) { if (a.sitN === this.lap) return; a.sitN = this.lap; if (t < 2.5 || a.duet || a.lit || a.cross || a.ride || a.r() > .45) return; a.resume = { path: a.path, v0: a.v0, mood: a.wk || '歩く', goal: a.goal, steps: a.steps, keep: true }; a.path = null; a.play(['すわる', '姿勢よくすわって見渡す', 'しっぽを立てて挨拶'][a.r() * 3 | 0], Math.min(t, 7) + a.r()); }
+  // 線路から離れる。渡っている途中なら、そのまま急いで渡りきる
+  leaveRail(a, q, dt) { if (a.jump || a.cross || a.ride && a.ride.kind !== 'train') return; if (a.out > 0 && a.path) { a.out -= dt; return; } a.railT = (a.railT || 0) + dt; if (a.railT < (a.railD ??= .15 + a.r() * .55)) return;
+    if (a.path && !a.lit && !a.duet && !a.plat) { const P = this.ahead(a, q, 2); if (P && P[1] < 1.9) { if (!a.hurry) { a.hurry = true; a.wait = Math.min(a.wait || 0, .05); if (a.pq) { a.pq = [a.seg('t', 7, 3, 2.5)]; a.pc = null; } else a.v0 = Math.max(a.v0, 1.2 * a.S); } a.railT = 0; a.out = 1.2; return; } }
+    if (a.duet) a.endDuet(); if (a.lit) a.endLight(); const T = this.haven(a, q); a.railD = null; a.hurry = false; if (!T) { a.railT = 0; return; } const G = a.goal; if (G) { G.by = null; if (G.src) G.src.by = null; } a.path = a.resume = a.face = a.after = a.steps = a.back = null; a.queue = []; a.reach = null; a.exact = a.replan = false; a._last = null; a.goal = { type: 'look', x: T[0], z: T[1], plat: a.plat, yaw: Math.atan2(TRACK.pos(q.s)[0] - T[0], TRACK.pos(q.s)[1] - T[1]) }; a.go4([T], '歩く', 1.15 * a.S); a.pauseAt = 99; a.out = 4; a.railT = 0; }
+  // 逃げ先：いまいる側の、すぐ横。ふさがっていれば、前後へずらすか反対側
+  haven(a, q) { const sd = q.u < 0 ? -1 : 1; if (a.plat) { if (a.plat !== this.east && a.plat !== this.west) return null; const p = a.plat, s = a.pos.x > XS ? 1 : -1, x = clamp(XS + s * (1.05 + a.r() * .5), p.x0 + .2, p.x1 - .2), z = clamp(a.pos.z + (a.r() - .5) * .5, p.z0 + .3, p.z1 - .3); return [x, z]; }
+    for (const k of [sd, -sd]) for (const ds of [0, .8, -.8, 1.8, -1.8, 3.2, 5, 7.5]) for (const u of [1.35 + a.r() * .35, 1.1]) { const t = TRACK.at(q.s + ds), x = t.x - t.tz * u * k, z = t.z + t.tx * u * k; if (!blocked(x, z) && (TRACK.near(x, z)?.d ?? 9) > 1.02 && direct(a.pos.x, a.pos.z, x, z)) return [x, z]; } return null; }
+  // 線路をまたぐ跳び移りは、列車を突き抜けるので通れなくする（足場のつながりを調べた直後に呼ぶ）
+  cut(S) { const over = (a, b, y) => { if (y > Y + 1.7) return false; for (let i = 0; i <= 12; i++) { const k = TRACK.near(lerp(a[0], b[0], i / 12), lerp(a[1], b[1], i / 12)); if (k && k.d < .62) return true; } return false; }; for (const p of S) { p.links = p.links.filter(l => !over(l.a, l.b, Math.min(l.ya, l.yb))); p.gnd = p.gnd.filter(l => !over(l.g, l.b, l.gy)); } }
+  // m だけ進む。猫の体に近づきすぎる車体があれば、その手前で止まる
+  advance(m) { const N = this.nearCats.filter(([a, q]) => q.d < 1.7).map(([a]) => this.pts(a)), b = N.map(L => this.bite(L, .03)); this.s += m; this.gone += m; this.place(); if (N.some((L, i) => { const c = this.bite(L, .03); return c > 0 && c > b[i] + 1e-4; })) { this.s -= m; this.gone -= m; this.place(); this.v = 0; return 0; } return m; }
+  // 猫が動いたあとの仕上げ：車体に触れた体を、外へずらす
+  guard() { for (const [a] of this.nearCats) { if (a.ride?.kind === 'train' && a.ride.ph !== 'wait') continue; const o = {}; for (let k = 0; k < 8; k++) { if (this.bite(this.pts(a), .004, o) <= 0) break; const d = Math.min(o.d + .002, .25); shift(a, o.x * d, o.z * d, o.x * d, o.z * d); a.v.group.position.x = a.pos.x; a.v.group.position.z = a.pos.z; } } }
   update(dt, t, on, agents) {
-    const C = this.cars; this.bell = 0; this.hold = Math.max(0, this.hold - dt);
+    const C = this.cars; this.agents = agents; this.bell = 0; this.eye.set(C[0].x, Y + .45, C[0].z); this.unfan(dt); this.hold = Math.max(0, this.hold - dt);
     if (this.st === 'stop') { this.v = 0; this.t += dt; let go = this.t > 7;
       for (const c of C) { const r = c.rider; if (r) { if (r.ph === 'on' && r.done) { r.off(c); go = false; } else if (r.ph !== 'on' || !r.set) go = false; } else if (c.wait?.ready) { c.wait.stop(c); this.hold = 0; go = false; } }
-      if (go && !(this.hold > 0)) { this.st = 'run'; this.gone = 0; this.bell = 2; } }
-    else { const rem = TRACK.L - this.gone, gap = this.watch(agents, dt) - .9; let w = Math.min(this.max, Math.sqrt(2 * .32 * Math.max(0, rem)) + .03), hard = false; if (gap < 8) { const q = gap < .15 ? 0 : Math.sqrt(2 * .9 * gap); if (q < w) { w = q; hard = true; } }
-      this.v = w > this.v ? Math.min(w, this.v + .30 * dt) : Math.max(w, this.v - (hard ? 2.6 : .8) * dt); const m = Math.min(this.v * dt, rem); this.s += m; this.gone += m; this.clack += m; this.place();
+      this.around(agents); if (go && !(this.hold > 0)) { this.lap++; this.st = 'run'; this.gone = 0; this.bell = 2; } }
+    else { const rem = TRACK.L - this.gone, gap = this.watch(agents, dt) - .75; let w = Math.min(this.max, Math.sqrt(2 * .32 * Math.max(0, rem)) + .03), hard = false; if (gap < 8) { const q = gap < .05 ? 0 : Math.sqrt(2 * .9 * gap); if (q < w) { w = q; hard = true; } }
+      this.v = w > this.v ? Math.min(w, this.v + .30 * dt) : Math.max(w, this.v - (hard ? 2.6 : .8) * dt); const m = this.advance(Math.min(this.v * dt, rem)); this.clack += m;
       if (rem - m < .004) { this.s = this.s0; this.gone = 0; this.v = 0; this.st = 'stop'; this.t = 0; this.bell = 1; for (const c of C) if (c.rider?.ph === 'on') c.rider.done = true; this.place(); } }
     if (!this.m) return; const l = this.loco, p = C[1]; this.vis = on(p.x, Y + .6, p.z, 6); this.ms.forEach((m, i) => { const c = i ? C[i - 1] : l; if (this.vis || m.visible !== this.vis) { m.position.set(c.x, Y, c.z); m.rotation.y = c.yaw; } m.visible = this.vis || !this.hid; });
   }
@@ -82,6 +124,7 @@ export class Train {
     for (const m of ms) { m.geometry.computeBoundingSphere(); scene.add(m); }
   }
 }
+const TIPS = ['t2', 't4', 't6', 't8'];
 const meet = (p, q) => ({ x0: Math.min(p.x0, q.x0), x1: Math.max(p.x1, q.x1), z0: Math.max(p.z0, q.z0), z1: Math.min(p.z1, q.z1), y: q.y, type: 'deck', small: 1, links: [], gnd: [] });
 
 // 列車に乗る：ホームで待つ → 止まった客車へ歩いて乗りこむ → 一周 → 反対側のホームへ降りる
@@ -114,7 +157,7 @@ export function buildNorth({ scene, Builder, M, bld, det, flat, at, pp, plat, di
 
   // --- 駅：東が乗り場、西が降り場 ---
   { const B = at(XS, ZS), L = 7.0, box = (x0, x1) => { B.box((x0 + x1) / 2, -.2, 0, x1 - x0, DK + .16, L, 0xa39d90, M.stone); B.soft = true; B.box((x0 + x1) / 2, DK - .04, 0, x1 - x0 + .03, .04, L + .03, 0xa88458, M.wood); B.soft = false; return plat(XS + x0, ZS - L / 2, XS + x1, ZS + L / 2, Y + DK, 'deck'); };
-    T.east = box(.47, 2.62); T.west = box(-2.0, -.47); addBox(XS, (FRONT + ZS - 3.7) / 2, .45, (FRONT - ZS + 4.0) / 2, 0, Y - .2, Y + .30); /* ホームの間の線路には、猫が入らない */ B.soft = true; for (const s of [1, -1]) B.box(s * .53, DK, 0, .07, .004, L, 0xe8d27a, M.plain); B.soft = false;
+    T.east = box(.47, 2.62); T.west = box(-2.0, -.47); /* ホームの線路側の縁は、乗り降りの時だけ歩く */ T.east.keep = { ...T.east, x0: T.east.x0 + .30 }; T.west.keep = { ...T.west, x1: T.west.x1 - .30 }; addBox(XS, (FRONT + ZS - 3.7) / 2, .45, (FRONT - ZS + 4.0) / 2, 0, Y - .2, Y + .30); /* ホームの間の線路には、猫が入らない */ B.soft = true; for (const s of [1, -1]) B.box(s * .53, DK, 0, .07, .004, L, 0xe8d27a, M.plain); B.soft = false;
     for (const z of [-2.9, 0, 2.9]) B.cyl(2.38, DK, z, .055, .055, 1.72, red, M.lacquer, 12); B.soft = true; beam(B, [2.38, DK + 1.70, -3.2], [2.38, DK + 1.70, 3.2], .08, red, M.lacquer); for (const z of [-2.9, 0, 2.9]) { beam(B, [2.38, DK + 1.35, z], [1.3, DK + 1.86, z], .05, red, M.lacquer); beam(B, [2.38, DK + 1.35, z], [2.9, DK + 1.68, z], .05, red, M.lacquer); }
     for (const [x0, y0, x1, y1] of [[2.38, 1.78, .55, 2.02], [2.38, 1.78, 3.05, 1.90]]) for (let i = 0; i < 14; i++) { const z0 = (i / 14 - .5) * 7, z1 = ((i + 1) / 14 - .5) * 7, P = [[x0, DK + y0, z0], [x1, DK + y1, z0], [x1, DK + y1, z1], [x0, DK + y0, z1]], uv = [[0, 0], [1, 0], [1, .5], [0, .5]]; quad(B, P, uv, i % 2 ? cream : red, M.cloth, [0, 1, 0]); quad(B, P.map(p => [p[0], p[1] - .03, p[2]]), uv, 0xb9a888, M.cloth, [0, -1, 0]); }
     B.soft = false; B.box(2.2, DK, 1.45, .42, .26, 1.5, wood, M.wood); const bench = plat(XS + 1.99, ZS + .7, XS + 2.41, ZS + 2.2, Y + DK + .26, 'bench'); B.box(2.86, -.05, -1.2, .46, .25, .8, wood, M.wood); plat(XS + 2.64, ZS - 1.58, XS + 3.08, ZS - .82, Y + .20, 'crate', { small: 1 });
