@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>猫の一日</title>
-<meta name="description" content="顔も体つきも違う22匹（設定で200匹まで）の猫が、集会所を起点に森・山・港町・砂浜・川辺、そして「猫の遊園地」を歩き回る一日を眺める3Dシミュレーション。猫どうしに好き嫌いがあり、230種以上の仕草を見せます。">
+<meta name="description" content="顔も体つきも違う22匹（設定で200匹まで）の猫が、集会所を起点に森・山・港町・砂浜・川辺、そして「猫の遊園地」を歩き回る一日を眺める3Dシミュレーション。猫どうしに好き嫌いがあり、230種以上の仕草を見せます。鳴き声や足音、鳥や虫の声が、場所と時刻で変わります。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="猫の一日">
-<meta property="og:description" content="顔も体つきも違う22匹（設定で200匹まで）の猫が、集会所を起点に森・山・港町・砂浜・川辺、そして「猫の遊園地」を歩き回る一日を眺める3Dシミュレーション。猫どうしに好き嫌いがあり、230種以上の仕草を見せます。">
+<meta property="og:description" content="顔も体つきも違う22匹（設定で200匹まで）の猫が、集会所を起点に森・山・港町・砂浜・川辺、そして「猫の遊園地」を歩き回る一日を眺める3Dシミュレーション。猫どうしに好き嫌いがあり、230種以上の仕草を見せます。鳴き声や足音、鳥や虫の声が、場所と時刻で変わります。">
 <meta property="og:url" content="https://mergelog.github.io/cat-sim/">
 <meta property="og:image" content="https://mergelog.github.io/cat-sim/docs/screenshot.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -69,6 +69,9 @@ nav{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 #rides{display:grid;gap:8px;margin:14px 0}#rides button{display:grid;gap:2px;text-align:left;min-height:58px;padding:9px 14px;border-radius:12px;background:#343a2b}#rides button:hover{background:#4b533d}#rides b{font-size:16px}#rides span{font-size:13px;opacity:.85}#overlook{background:#e9dfc0;color:#22261a}
 #opts label{display:grid;gap:6px;margin-top:20px;font-weight:500}
 #opts select{min-height:44px;font-size:16px;background:#343a2b;border-radius:10px;padding:0 12px}
+#opts #mix label{grid-template-columns:8.5em 1fr;align-items:center;margin-top:2px;font-weight:400;font-size:14px}
+#soundBtn[aria-pressed=true]{background:#f6f3ea;color:#1a1d14;text-shadow:none}
+#credits{margin-top:20px;font-size:13px}#credits summary{min-height:44px;display:flex;align-items:center;cursor:pointer;text-decoration:underline}#credits ul{padding-left:1.2em;margin:8px 0}#credits li{overflow-wrap:anywhere}#credits a{color:#ffd98a}
 input[type=range]{width:100%;height:44px;margin:0;accent-color:#ffd98a}
 .keys{font-size:13px;margin-top:24px;opacity:.85}
 #load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:#1b2117;z-index:9;transition:opacity 1.2s;text-align:center;padding:24px}
@@ -97,7 +100,7 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:#ffd98a}
   <div id="top"><h1 class="ser">猫の一日</h1>
     <nav>
       <div class="seg" id="modes" role="group" aria-label="カメラ"><button data-m="auto" aria-pressed="true">自動</button><button data-m="follow">追従</button><button data-m="eye">猫目線</button><button data-m="free">自由</button></div>
-      <button class="pill" id="parkBtn" aria-expanded="false">遊園地</button><button class="pill" id="bookBtn" aria-expanded="false">仕草図鑑</button><button class="pill" id="optsBtn" aria-expanded="false">時刻・設定</button><button class="pill" id="hideBtn">表示を消す</button>
+      <button class="pill" id="parkBtn" aria-expanded="false">遊園地</button><button class="pill" id="bookBtn" aria-expanded="false">仕草図鑑</button><button class="pill" id="optsBtn" aria-expanded="false">時刻・設定</button><button class="pill" id="soundBtn" aria-pressed="false">音 切</button><button class="pill" id="hideBtn">表示を消す</button>
     </nav></div>
   <p id="hint"></p>
   <div id="cap" aria-live="off"><p id="when"><span id="clock" class="ser">6:00</span><span id="place"></span></p><p id="who" class="ser"></p><p id="act"></p><small id="breed"></small><small id="note"></small></div>
@@ -111,8 +114,15 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:#ffd98a}
     <label for="count"><span>猫の数　<b id="countN">22匹</b></span><input type="range" id="count" min="22" max="200" step="1"></label>
     <p style="margin:6px 0 0;font-size:13px;opacity:.85">増やすほど処理が重くなります。100匹をこえる場合は、画質「軽い」と性能の高いPCをおすすめします。</p><button class="pill" id="countGo" style="background:#e9dfc0;color:#22261a;text-shadow:none;margin-top:8px" disabled>この数にして読み込み直す</button>
     <label for="quality">画質（切り替えると読み込み直します）<select id="quality"><option value="low">軽い</option><option value="mid">標準</option><option value="high">最高</option></select></label>
-    <p style="margin-top:20px">環境音 <button class="pill" id="sound" aria-pressed="false" style="background:#343a2b">音 切</button></p>
-    <p class="keys">キー操作：左右で猫を切り替え、Cで構図を変える、1から4でカメラ、Hで表示の切り替え</p></section>
+    <h3>光の粒</h3>
+    <label for="lightFreq" style="margin-top:0">現れやすさ<select id="lightFreq"></select></label>
+    <label for="lightStick">しつこく追う割合<select id="lightStick"></select></label>
+    <p style="margin:6px 0 0;font-size:13px;opacity:.85">近くに遊べる猫がいない間は、現れるのが遅れます。「しつこく追う」は1〜3分ほど続きます。遊びかたは全部で10種類あり、仕草図鑑の「光と遊ぶ」から選んで見られます。</p>
+    <h3>音</h3>
+    <p style="margin:0"><button class="pill" id="sound" aria-pressed="false" style="background:#343a2b">音 切</button></p><p id="soundNote" style="margin:8px 0 0;font-size:13px" hidden></p>
+    <div id="mix" role="group" aria-label="音の大きさ"></div>
+    <p class="keys">キー操作：左右で猫を切り替え、Cで構図を変える、1から4でカメラ、Hで表示の切り替え、Mで音の入切</p>
+    <details id="credits"><summary>録音素材の出典</summary><p>猫の鳴き声、海、川、カラス、コオロギなどの一部に、Freesound で公開されている録音（ESC-50 データセットに収録された版）を使っています。切り出し、雑音の低減、音量の調整、高さの変更をしています。そのほかの音は、すべてこのページで合成しています。</p><ul id="creditList"></ul></details></section>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>
