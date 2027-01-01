@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>猫の一日</title>
+<meta name="claude:search" content="顔も体つきも違う22匹（設定で200匹まで）の猫が、集会所を起点に森・山・港町・砂浜・川辺を歩き回る一日を眺める3Dシミュレーション。「猫の遊園地」では観覧車やミニ列車に乗り、すべり台を滑り、メリーゴーラウンドで回り、空中回廊を渡り、池の鯉を目で追い、こたつで眠る。230種以上の仕草に合わせて、鳴き声や足音、のどのゴロゴロが聞こえ、鳥や虫、波の音も場所と時刻で変わる。自動カメラ、追従、猫目線、自由カメラを切り替えて楽しむ鑑賞用の作品。A real-time 3D cat life simulator / virtual cat documentary with a cat amusement park and spatial sound.">
 <meta name="description" content="顔も体つきも違う22匹（設定で200匹まで）の猫が、集会所を起点に森・山・港町・砂浜・川辺、そして「猫の遊園地」を歩き回る一日を眺める3Dシミュレーション。猫どうしに好き嫌いがあり、230種以上の仕草を見せます。鳴き声や足音、鳥や虫の声が、場所と時刻で変わります。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="猫の一日">
@@ -111,7 +112,7 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:#ffd98a}
   <div id="map" aria-label="地図"><canvas></canvas><button data-k="min" aria-expanded="true">最小化</button><button data-k="big" aria-pressed="false">拡大</button><button data-k="me" hidden>追いかける</button><div class="z"><button data-k="in" aria-label="地図を拡大">+</button><button data-k="out" aria-label="地図を縮小">−</button></div></div>
   <div id="bar"><div id="cats" role="group" aria-label="猫を選ぶ"></div></div>
   <section class="panel" id="book" aria-label="仕草図鑑"><header><h2 class="ser">仕草図鑑</h2><button class="close">閉じる</button></header><p>見た仕草 <b id="seenN"></b>。名前を押すと、いま映っている猫がその場でやってみせます。</p><div id="bookList"></div></section>
-  <section class="panel" id="park" aria-label="猫の遊園地"><header><h2 class="ser">猫の遊園地</h2><button class="close">閉じる</button></header><p>港町と川のあいだにあります。遊具を選ぶと、いま映っている猫（<b id="parkWho"></b>）を連れていきます。ほかの猫も、気が向くと遊びに来ます。</p><div id="rides"></div><button class="pill" id="overlook">園内を見わたす</button></section>
+  <section class="panel" id="park" aria-label="猫の遊園地"><header><h2 class="ser">猫の遊園地</h2><button class="close">閉じる</button></header><p>港町と川のあいだ、北の森ぎわまで広がっています。遊具を選ぶと、いま映っている猫（<b id="parkWho"></b>）を連れていきます。ほかの猫も、気が向くと遊びに来ます。</p><div id="rides"></div><button class="pill" id="overlook">園内を見わたす</button></section>
   <section class="panel" id="opts" aria-label="時刻・設定"><header><h2 class="ser">時刻・設定</h2><button class="close">閉じる</button></header>
     <label for="time">時刻<input type="range" id="time" min="0" max="23.99" step="0.05"></label>
     <label for="speed">時間の流れ<select id="speed"><option value="1">現実と同じ</option><option value="60" selected>1日を24分で</option><option value="240">1日を6分で</option><option value="0">止める（猫は動きます）</option></select></label>

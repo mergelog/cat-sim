@@ -12,10 +12,14 @@ export const coastZ = x => 206 + 20 * Math.sin(x * .011 + 1) + 10 * Math.sin(x *
 export const TOWN = { x0: -172, x1: 66, z0: 42, z1: 172 };
 export const SHRINE = { x: -232, z: 40, r: 26, y: 24 };
 export const PORT = { x0: -168, x1: -62, z: 186 };
-export const PARK = { x0: 74, x1: 114, z0: 78, z1: 107, y: 6.15, cx: 91, cz: 97.5 }; // 猫の遊園地
-export const inPark = (x, z, m = 0) => x > PARK.x0 - m && x < PARK.x1 + m && z > PARK.z0 - m && z < PARK.z1 + m;
+export const PARK = { x0: 74, x1: 114, z0: 78, z1: 107, y: 6.15, cx: 91, cz: 97.5 }; // 猫の遊園地（はじめの敷地）
+export const PARK_N = { x0: 74, x1: 128, z0: 14, z1: 78 }; // 北へ広げた敷地。川べりの集会所をよけて、L字につながる
+const inR = (r, x, z, m) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m;
+export const POND = { x: 114.5, z: 31, a: 5.5, b: 3.8 }; // 魚の池（楕円）
+export const inPark = (x, z, m = 0) => inR(PARK, x, z, m) || inR(PARK_N, x, z, m);
 export const STREETS_Z = [74, 112, 150], STREETS_X = [-150, -104, -58, -12, 34];
 const rect = (x, z, r, f) => { const dx = Math.max(r.x0 - x, x - r.x1, 0), dz = Math.max(r.z0 - z, z - r.z1, 0); return 1 - smooth(0, f, Math.hypot(dx, dz)); };
+const parkK = (x, z, f) => Math.max(rect(x, z, PARK, f), rect(x, z, PARK_N, f));
 const townY = (x, z) => 4.2 + (172 - z) * .018;
 
 function rawH(x, z) {
@@ -32,12 +36,14 @@ function rawH(x, z) {
   const sd = Math.hypot(x - SHRINE.x, z - SHRINE.z); h = lerp(h, SHRINE.y + noise2(x * .2, z * .2, 5) * .04, smooth(74, SHRINE.r, sd) ** 1.25);
   // 町は平らに
   h = lerp(h, townY(x, z), rect(x, z, TOWN, 26));
-  h = lerp(h, PARK.y, rect(x, z, PARK, 7));
+  h = lerp(h, PARK.y, parkK(x, z, 7));
   if (x > PORT.x0 - 8 && x < PORT.x1 + 8 && z > 168) h = lerp(h, z < PORT.z + 1.2 ? 1.7 : -3.4, rect(x, z, { x0: PORT.x0, x1: PORT.x1, z0: 178, z1: 260 }, 7));
   // 川
   const rx = Math.abs(x - riverX(z)), rw = riverW(z), wy = riverY(z), n = noise2(x * .22, z * .22, 31);
   const bank = wy + .75 + smooth(rw, rw + 14, rx) * 1.0 + n * .16; h = lerp(bank, h, smooth(rw + 5, rw + 34, rx));
+  h = lerp(h, PARK.y, parkK(x, z, 7) * smooth(rw + 10, rw + 19, rx)); // 園内は、川岸のなだらかな下りより平らさを優先する
   h = lerp(wy - .55 - .55 * smooth(rw, 0, rx) + n * .18, h, smooth(rw - 1.4, rw + 1.8, rx + n * .7));
+  if (Math.abs(x - POND.x) < 8 && Math.abs(z - POND.z) < 6) h -= .66 * smooth(1.0, .74, Math.hypot((x - POND.x) / POND.a, (z - POND.z) / POND.b));
   return h;
 }
 export function height(x, z) {
@@ -57,9 +63,9 @@ export async function buildTerrain(tick) {
   for (const x of STREETS_X) PATHS.push([x, 46, x, 168, 3.0, 1]);
   const way = (pts, w, k) => { for (let i = 0; i < pts.length - 1; i++) PATHS.push([...pts[i], ...pts[i + 1], w, k]); };
   way([[-172, 74], [-190, 66], [-200, 58], [-206, 50]], 2.6, .8); way([[-150, 46], [-146, 10], [-120, -40], [-128, -90], [-90, -140], [-84, -190], [-40, -236], [-20, -290], [22, -330]], 1.7, .5);
-  way([[-12, 46], [0, 6], [44, -26], [70, -70], [54, -120], [-20, -150], [-90, -140]], 1.5, .5); way([[60, 74], [84, 60], [98, 20], [70, -30], [70, -70]], 1.5, .5); way([[190, 112], [220, 90], [230, 30], [200, -40]], 1.6, .5);
+  way([[-12, 46], [0, 6], [44, -26], [70, -70], [54, -120], [-20, -150], [-90, -140]], 1.5, .5); way([[60, 74], [69, 64], [69, 12], [70, -30], [70, -70]], 1.5, .5); way([[190, 112], [220, 90], [230, 30], [200, -40]], 1.6, .5);
   way([[34, 168], [40, 186], [60, 196]], 2, .5); way([[-58, 168], [-60, 182], [-150, 182]], 3, 1);
-  way([[91, 111], [91, 102]], 3.4, 1); way([[88.5, 93.5], [83.5, 89.4]], 1.9, .8); way([[93.5, 93.5], [98, 89], [102.3, 87.4]], 1.9, .8); way([[86, 98.5], [84.6, 100.2], [79, 100.4]], 1.5, .55); way([[96, 95], [98.2, 94]], 1.5, .55); way([[96.6, 98.4], [99, 98.4]], 1.7, .55);
+  way([[91, 111], [91, 102]], 3.4, 1); way([[91.5, 92.4], [92.6, 79], [95, 64], [99.2, 51]], 2.4, .8); way([[79.6, 63], [88, 57], [97, 49]], 1.9, .8); way([[97.4, 43.6], [91.5, 41.4], [87, 39]], 1.7, .8); way([[101, 41], [101, 30], [99, 21]], 1.9, .8); way([[106, 46], [111.6, 49.4], [115.4, 56], [116, 64.6], [116.4, 66.4]], 1.9, .8); way([[104.8, 42.4], [109.4, 38.8], [112.9, 36.2]], 1.7, .8); way([[88.5, 93.5], [83.5, 89.4]], 1.9, .8); way([[93.5, 93.5], [98, 89], [102.3, 87.4]], 1.9, .8); way([[86, 98.5], [84.6, 100.2], [79, 100.4]], 1.5, .55); way([[96, 95], [98.2, 94]], 1.5, .55); way([[96.6, 98.4], [99, 98.4]], 1.7, .55);
   const buckets = new Map(); PATHS.forEach((s, i) => { for (let a = Math.floor((Math.min(s[0], s[2]) - 6) / 20); a <= (Math.max(s[0], s[2]) + 6) / 20; a++) for (let b = Math.floor((Math.min(s[1], s[3]) - 6) / 20); b <= (Math.max(s[1], s[3]) + 6) / 20; b++) { const k = a * 1000 + b; buckets.has(k) || buckets.set(k, []); buckets.get(k).push(s); } });
   for (let j = 0; j < MS; j++) {
     const z = (j + .5) / MS * W - HW;
@@ -71,7 +77,8 @@ export async function buildTerrain(tick) {
       if (x > PORT.x0 - 4 && x < PORT.x1 + 4 && z > 176 && h > .5) pave = 1;
       if (sh < SHRINE.r - 6) { grav = Math.max(grav, smooth(SHRINE.r - 6, SHRINE.r - 9, sh + nn)); }
       let forest = smooth(-4 + n2 * 14, -24 + n2 * 14, z) * (1 - town); if (x < -180 || x > 70) forest = Math.max(forest, smooth(150 + n2 * 20, 120 + n2 * 20, z)); forest *= 1 - smooth(70, 110, h) * .8;
-      if (inPark(x, z, 6)) { forest *= 1 - rect(x, z, PARK, 5); if (Math.hypot(x - PARK.cx, z - PARK.cz) < 5.7 || (Math.abs(x - 83.5) < 4 && Math.abs(z - 85.4) < 3.1) || (Math.abs(x - 81.2) < 3.5 && Math.abs(z - 97.5) < 1.75) || (Math.abs(x - 100.66) < 1.6 && Math.abs(z - 98.4) < 1.4) || (Math.abs(x - 102.3) < 2.9 && Math.abs(z - 84) < 2.2)) pave = Math.max(pave, .6); }
+      if (inPark(x, z, 6)) { forest *= 1 - parkK(x, z, 5); if (Math.hypot(x - 101, z - 46) < 5.2 || (Math.abs(x - 86.5) < 2.7 && Math.abs(z - 36.5) < 2.2) || Math.hypot(x - PARK.cx, z - PARK.cz) < 5.7 || (Math.abs(x - 83.5) < 4 && Math.abs(z - 85.4) < 3.1) || (Math.abs(x - 81.2) < 3.5 && Math.abs(z - 97.5) < 1.75) || (Math.abs(x - 100.66) < 1.6 && Math.abs(z - 98.4) < 1.4) || (Math.abs(x - 102.3) < 2.9 && Math.abs(z - 84) < 2.2)) pave = Math.max(pave, .6); }
+      if (Math.abs(x - POND.x) < 7 && Math.abs(z - POND.z) < 5) grav = Math.max(grav, smooth(1.10, 1.0, Math.hypot((x - POND.x) / POND.a, (z - POND.z) / POND.b)));
       let grass = 1 - Math.max(sand, grav, pave); grass *= 1 - town * (.18 + .34 * smooth(-.2, .3, nn));
       mask[o] = clamp(grass * (1 - forest * .45)) * 255; mask[o + 1] = Math.max(sand, grav) * (1 - pave) * 255; mask[o + 2] = forest * (1 - pave) * 255; mask[o + 3] = pave * 255;
     }

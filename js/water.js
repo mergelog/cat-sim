@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { U, GLSL_ENV } from './env.js';
 import { TU, GLSL_H, riverX, riverW, riverY } from './terrain.js';
+let POOL = null; // 池の水面（川と同じ描き方で、底の魚が見えるよう浅く澄ませる）
+export const pondWater = (...a) => { if (!POOL) buildWater(null); return POOL(...a); };
 export function buildWater(scene) {
   const FR = /* glsl */`varying vec3 vW,vN;varying vec2 vF;varying float vD;${GLSL_ENV}
 vec2 gr(vec2 p){float e=.35;float a=vn(p);return vec2(vn(p+vec2(e,0.))-a,vn(p+vec2(0.,e))-a)/e;}
@@ -17,6 +19,9 @@ void main(){float dist=length(cameraPosition-vW);float fd=1./(1.+dist*.018);vec2
  float d=max(vD,0.);
 #ifdef RIVER
  vec3 deep=vec3(.020,.050,.040)*L;float al=1.-exp(-d*2.0);
+#ifdef POND
+ deep=vec3(.022,.070,.055)*L;al=.22+.50*(1.-exp(-d*2.6));
+#endif
  float fo=smoothstep(.62,.85,vn(q*2.2)*.6+vn(q2*5.)*.5)*smoothstep(1.1,2.6,length(vF))*.7;fo+=smoothstep(.10,.0,d)*.35*vn(q*6.);
 #else
  vec3 deep=mix(vec3(.045,.16,.15),vec3(.008,.040,.065),smoothstep(.2,5.,d))*L;float al=1.-exp(-d*1.25);
@@ -25,6 +30,8 @@ void main(){float dist=length(cameraPosition-vW);float fd=1./(1.+dist*.018);vec2
 #endif
  fo=clamp(fo,0.,1.);vec3 c=mix(deep,sky,fr)+uSunCol*sh*sp*1.6;al=max(al,fr);c=mix(c,vec3(.80)*L,fo*.85);al=max(al,fo);al*=smoothstep(.0,.03,d);
  gl_FragColor=vec4(applyFog(c,vW,cameraPosition),al);}`;
+  POOL = (x, y, z, a, b) => { const P = [x, y, z], F = [.07, .04], I = [], n = 56, m = 6; for (let j = 1; j <= m; j++) for (let i = 0; i < n; i++) { const t = i / n * 6.28319, k = j / m; P.push(x + Math.sin(t) * a * k, y, z + Math.cos(t) * b * k); F.push(.07, .04); const q = 1 + (j - 1) * n + i, r = 1 + (j - 1) * n + (i + 1) % n; if (j === 1) I.push(0, q, r); else I.push(q - n, q, r, q - n, r, r - n); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('flow', new THREE.Float32BufferAttribute(F, 2)); g.setIndex(I); const w = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, defines: { RIVER: 1, POND: 1 }, fragmentShader: FR, vertexShader: `attribute vec2 flow;varying vec3 vW,vN;varying vec2 vF;varying float vD;${GLSL_ENV}${GLSL_H}void main(){vec3 w=position;vD=w.y-hAt(w.xz);vF=flow;vN=vec3(0,1,0);vW=w;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}` }); w.uniforms = { ...U, ...TU }; const s = new THREE.Mesh(g, w); s.renderOrder = 3; return s; };
+  if (!scene) return;
   // 海：手前ほど細かい格子
   const P = [], I = [], nx = 160, nz = 130; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const u = i / nx * 2 - 1, v = j / nz; P.push(Math.sign(u) * (Math.abs(u) * 430 + Math.pow(Math.abs(u), 6) * 1600), 0, 160 + v * 160 + Math.pow(v, 7) * 2100); }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + nx + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }

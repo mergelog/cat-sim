@@ -5,6 +5,11 @@ import { stdMat, U } from './env.js';
 import { HUBS } from './social.js';
 import { addBox, addCyl, solids } from './solid.js';
 import { park, buildPark } from './park.js';
+import { buildNorth } from './train.js';
+import { buildWalkway } from './walkway.js';
+import { buildKotatsu } from './kotatsu.js';
+import { buildMerry } from './merry.js';
+import { buildPond } from './pond.js';
 import { height, coastZ, riverX, riverW, riverY, TOWN, SHRINE, PORT, STREETS_X, STREETS_Z, maskAt } from './terrain.js';
 export const M = { plain: 0, wood: 1, tile: 2, plaster: 3, block: 4, glass: 5, shoji: 6, stone: 7, metal: 8, lacquer: 9, rope: 10, lamp: 11, cloth: 12 };
 
@@ -159,7 +164,7 @@ B.tag = { walk: true };       B.box(5, 0, -2, 3.2, .15, .16, 0x8d7a5c, M.wood); 
     const cx = H.x - ax * 2.5 + bx * 1.0, cz = H.z - az * 2.5 + bz * 1.0, C = bld(cx, cz).at(cx, gy(cx, cz), cz, a0 + .2); C.box(0, 0, 0, .62, .03, .46, 0xb08d5e, M.cloth); C.box(0, 0, .23, .62, .26, .012, 0xb8956a, M.cloth); C.box(0, 0, -.23, .62, .26, .012, 0xb8956a, M.cloth); C.box(.31, 0, 0, .012, .26, .46, 0xa9865a, M.cloth); C.box(-.31, 0, 0, .012, .26, .46, 0xa9865a, M.cloth); C.box(0, .03, 0, .56, .03, .40, 0x7d95a8, M.cloth); col(cx - .34, cz - .34, cx + .34, cz + .34, 0, gy(cx, cz) + .26);
     const wx = H.x - ax * 2.6 - bx * 1.0, wz = H.z - az * 2.6 - bz * 1.0, qa = Math.round(a0 / (Math.PI / 2)), od = qa % 2 !== 0, D = bld(wx, wz).at(wx, gy(wx, wz), wz, qa * Math.PI / 2); D.box(0, 0, 0, .9, .42, .6, 0x96754f, M.wood); const p = plat(wx - (od ? .27 : .42), wz - (od ? .42 : .27), wx + (od ? .27 : .42), wz + (od ? .42 : .27), gy(wx, wz) + .42, 'crate', { small: 1 }); col(wx - .45, wz - .32, wx + .45, wz + .32, 0, gy(wx, wz) + .42); poi('high', wx, wz, { plat: p, yaw: a0 }); }
 
-  const parkGreens = []; park.stdMat = stdMat; buildPark({ scene, Builder, M, bld, plat, poi, dish, lamps, greens: parkGreens });
+  const parkGreens = []; park.stdMat = stdMat; { const k = buildNorth(buildPark({ scene, Builder, M, plat, poi, dish, lamps, greens: parkGreens })); buildWalkway(k); buildKotatsu(k); buildMerry(k); buildPond(k); }
   const mat = stdMat({ vertexColors: true, roughness: .85 }, { key: 'town', vertHead: 'attribute float mid;varying float vMid;varying vec2 vU2;', vert: 'vMid=mid;vU2=uv;', fragHead: `varying float vMid;varying vec2 vU2;float tH=0.,tR=.85;vec3 tE=vec3(0.);
 float ln(float x,float w){float f=abs(fract(x)-.5);return smoothstep(.5-w,.5,f);}`,
     frag: `{int k=int(vMid+.5);vec2 u=vU2;vec3 c=diffuseColor.rgb;float dist=length(vWPos-cameraPosition),dt=1.-smoothstep(12.,60.,dist);float n=vn(u*3.),n2=vn(u*14.);

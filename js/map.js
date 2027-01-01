@@ -1,6 +1,10 @@
 // 左下の地図：地形・道・建物を一度だけ描き、猫とカメラの位置を重ねる
 import { park, SLIDE } from './park.js';
-import { W, HW, height, mask, MS, coastZ, riverX, riverW, PATHS, TOWN, PARK } from './terrain.js';
+import { TRACK } from './train.js';
+import { WALK } from './walkway.js';
+import { HUT } from './kotatsu.js';
+import { MERRY } from './merry.js';
+import { W, HW, height, mask, MS, coastZ, riverX, riverW, PATHS, TOWN, PARK, PARK_N, POND } from './terrain.js';
 import { HUBS } from './social.js';
 import { clamp, lerp, smooth } from './util.js';
 const N = 1024, K = N / W;
@@ -14,17 +18,22 @@ export async function bakeMap(town, tick) {
 }
 const LABELS = [['港町', -52, 124, 13], ['港', -84, 194, 12], ['丘の神社', -232, 24, 12], ['森', -40, -96, 14], ['山', 10, -300, 15], ['砂浜', 28, 196, 12], ['川', 168, 20, 12], ['海', -10, 330, 16], ['公園', -26, 88, 11]];
 // 遊園地の遊具を、地図の上に線画で描く。広く見ている時は、観覧車のしるしだけにする
+const RL = Array.from({ length: 140 }, (_, i) => TRACK.pos(i / 140 * TRACK.L)), SH = [[PARK.x0, PARK.z1], [PARK.x1, PARK.z1], [PARK.x1, PARK_N.z1], [PARK_N.x1, PARK_N.z1], [PARK_N.x1, PARK_N.z0], [PARK_N.x0, PARK_N.z0]];
 const SL = Array.from({ length: 24 }, (_, i) => SLIDE.at(i / 23 * SLIDE.L));
 function drawPark(g, X, Z, s, text) {
   const W = park.wheel, cx = X(PARK.cx), cz = Z(PARK.cz); g.lineCap = g.lineJoin = 'round';
-  if (s > 1.15) { g.fillStyle = 'rgba(247,226,196,.75)'; g.strokeStyle = '#d58a5a'; g.lineWidth = 1.2; g.beginPath(); g.roundRect(X(PARK.x0), Z(PARK.z0), (PARK.x1 - PARK.x0) * s, (PARK.z1 - PARK.z0) * s, 3 * s); g.fill(); g.stroke();
+  if (s > 1.15) { g.fillStyle = 'rgba(247,226,196,.75)'; g.strokeStyle = '#d58a5a'; g.lineWidth = 1.2; g.beginPath(); SH.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](X(p[0]), Z(p[1]))); g.closePath(); g.fill(); g.stroke();
+    g.beginPath(); RL.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](X(p[0]), Z(p[1]))); g.closePath(); g.strokeStyle = '#7a6a58'; g.lineWidth = Math.max(1.6, .7 * s); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = Math.max(.8, .35 * s); g.setLineDash([2, 2]); g.stroke(); g.setLineDash([]); g.fillStyle = '#b8463a'; g.fillRect(X(77.1), Z(59.5), 2.2 * s, 7 * s); g.beginPath(); g.arc(X(101), Z(46), 1.6 * s, 0, 7); g.fill(); g.fillStyle = '#b9793f'; g.fillRect(X(97), Z(16), 7 * s, 3 * s);
+    g.fillStyle = '#9ccbe6'; g.strokeStyle = '#8f8a80'; g.lineWidth = Math.max(1, .4 * s); g.beginPath(); g.ellipse(X(POND.x), Z(POND.z), POND.a * s, POND.b * s, 0, 0, 7); g.fill(); g.stroke(); for (let i = 0; i < 12; i++) { g.fillStyle = i % 2 ? '#e8dcc4' : '#c25a48'; g.beginPath(); g.moveTo(X(MERRY.x), Z(MERRY.z)); g.arc(X(MERRY.x), Z(MERRY.z), 3.8 * s, i / 12 * 6.2832, (i + 1) / 12 * 6.2832); g.fill(); }
+    g.fillStyle = '#5a6570'; g.fillRect(X(HUT.x - 3), Z(HUT.z - 2.5), 6 * s, 5 * s); g.fillStyle = '#c25a48'; g.fillRect(X(HUT.x - 1), Z(HUT.z - 1), 2 * s, 2 * s); g.lineCap = 'round'; g.strokeStyle = '#3f6f9c'; g.lineWidth = Math.max(1.2, .55 * s); g.beginPath(); WALK.forEach((p, i) => { g[i ? 'lineTo' : 'moveTo'](X(p[0]), Z(p[1])); g.lineTo(X(p[2]), Z(p[3])); }); g.stroke();
+    { const N = park.train; g.lineWidth = 1; g.strokeStyle = '#fff'; [N.loco, ...N.cars].forEach((c, i) => { g.fillStyle = i ? ['#d3a03c', '#5b8a68', '#3f79ad', '#c27a86'][i - 1] : '#b8463a'; g.beginPath(); g.arc(X(c.x), Z(c.z), Math.max(i ? 1.8 : 2.8, .55 * s), 0, 7); g.fill(); if (!i) g.stroke(); }); }
     g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cz, 5.6 * s, 0, 7); g.fill(); g.fillRect(X(89.3), cz, 3.4 * s, 13 * s);
     g.fillStyle = '#e3b067'; g.strokeStyle = '#8a5630'; g.lineWidth = Math.max(1, .25 * s); g.beginPath(); for (const [i, [x, z]] of [[79.4, 82.2], [80, 80.2], [81.8, 81.9], [85.2, 81.9], [87, 80.2], [87.6, 82.2], [87.6, 88.4], [79.4, 88.4]].entries()) g[i ? 'lineTo' : 'moveTo'](X(x), Z(z)); g.closePath(); g.fill(); g.stroke();
     for (const [x, r] of [[79.3, 1.4], [83.1, 1.3]]) { g.fillStyle = '#d2c4ab'; g.beginPath(); g.arc(X(x), Z(97.5), r * s, 0, 7); g.fill(); g.stroke(); }
     g.strokeStyle = '#b8463a'; g.lineWidth = Math.max(1.6, .7 * s); g.beginPath(); SL.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](X(p.x), Z(p.z))); g.stroke(); g.fillStyle = '#3f6f9c'; g.beginPath(); g.arc(X(100), Z(93), 1.2 * s, 0, 7); g.fill(); }
   const big = s > 1.15, x = big ? X(W.cx) : cx, y = big ? Z(W.cz) : cz, r = big ? Math.max(9, 5.4 * s) : 10; g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r + 1.5, 0, 7); g.fill(); g.strokeStyle = '#b8463a'; g.lineWidth = 1.8; g.beginPath(); g.arc(x, y, r * .8, 0, 7); for (let i = 0; i < 5; i++) { const a = W.a + i * .6283; g.moveTo(x + Math.sin(a) * r * .8, y - Math.cos(a) * r * .8); g.lineTo(x - Math.sin(a) * r * .8, y + Math.cos(a) * r * .8); } g.stroke(); for (let i = 0; i < 10; i++) { const a = W.a + i * .6283; g.fillStyle = ['#b8463a', '#d3a03c', '#5b8a68', '#3f79ad', '#c27a86'][i % 5]; g.beginPath(); g.arc(x + Math.sin(a) * r * .8, y + Math.cos(a) * r * .8, r * .17, 0, 7); g.fill(); }
-  text('猫の遊園地', cx, big ? Z(PARK.z0) - 9 : y - r - 10, 12.5, '#9c3d22'); if (s > 4.5) for (const [t, a, b] of [['猫ハウス', 83.5, 90.6], ['キャットタワー', 81.2, 101.2], ['すべり台', 105, 100.4], ['観覧車', W.cx, 90.6]]) text(t, X(a), Z(b), 11.5, '#5a4632');
-  return big ? [X(PARK.x0), Z(PARK.z0) - 16, X(PARK.x1), Z(PARK.z1)] : [x - 22, y - 26, x + 22, y + 14];
+  text('猫の遊園地', cx, big ? Z(PARK_N.z0) - 9 : y - r - 10, 12.5, '#9c3d22'); if (s > 4.5) for (const [t, a, b] of [['猫ハウス', 83.5, 90.6], ['キャットタワー', 81.2, 101.2], ['すべり台', 105, 100.4], ['観覧車', W.cx, 90.6], ['ねこのえき', 82.4, 66.6], ['猫のトンネル', 100.5, 21.2], ['芝生の広場', 101, 52.4], ['こたつ小屋', 86.5, 41], ['魚の池', 114.5, 37], ['メリーゴーラウンド', 115.5, 54], ['空中回廊', 89.5, 88.8]]) text(t, X(a), Z(b), 11.5, '#5a4632');
+  return big ? [X(PARK.x0), Z(PARK_N.z0) - 16, X(PARK_N.x1), Z(PARK.z1)] : [x - 22, y - 26, x + 22, y + 14];
 }
 export class MiniMap {
   constructor(el, base, o) {

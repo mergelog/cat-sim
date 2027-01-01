@@ -4,8 +4,8 @@ import { addBox, addCyl } from './solid.js';
 import { PARK, height } from './terrain.js';
 import { clamp, lerp, smooth, srgb, TAU } from './util.js';
 const Y = PARK.y, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-export const park = { wheel: null, pois: {}, sliding: [] }; // pois：遊具ごとの目的地。sliding：いま滑っている猫
-export const RIDES = { ferris: '観覧車', slide: 'すべり台', tower: 'キャットタワー', house: '猫ハウス' };
+export const park = { wheel: null, train: null, pois: {}, at: {}, sliding: [], more: [], lite: false, q: { far: Infinity, shadow: true, bulb: 1 } }; // pois：遊具ごとの目的地。sliding：いま滑っている猫。q：画質ごとの、飾りの見える距離・影・電球の数
+export const RIDES = { ferris: '観覧車', train: 'ミニ列車', slide: 'すべり台', tower: 'キャットタワー', house: '猫ハウス', merry: 'メリーゴーラウンド', walk: '空中回廊', pond: '魚の池', kotatsu: 'こたつ小屋' };
 
 // ===== すべり台の道すじ：まっすぐ → 右へ半周 → まっすぐ =====
 export const SLIDE = (() => {
@@ -19,15 +19,15 @@ export const SLIDE = (() => {
 // ===== 形づくりの道具 =====
 const V3 = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
 // 表の向き out が決まった面
-const quad = (B, p, uv, col, mid, out) => { if (dot(cross(sub(p[1], p[0]), sub(p[p.length - 1], p[0])), out) < 0) { p = p.slice().reverse(); uv = uv.slice().reverse(); } B.face(p, uv, srgb(col), mid); };
+export const quad = (B, p, uv, col, mid, out) => { if (dot(cross(sub(p[1], p[0]), sub(p[p.length - 1], p[0])), out) < 0) { p = p.slice().reverse(); uv = uv.slice().reverse(); } B.face(p, uv, srgb(col), mid); };
 // 二点を結ぶ角材
-const beam = (B, a, b, w, col, mid, d = w) => { const t = unit(sub(b, a)), L = Math.hypot(...sub(b, a)), u = unit(Math.abs(t[1]) > .9 ? cross(t, [0, 0, 1]) : cross(t, [0, 1, 0])), v = cross(t, u), P = (e, i, j) => V3(V3(e, u, i * w / 2), v, j * d / 2); for (const [i, j, o] of [[1, 0, u], [-1, 0, u], [0, 1, v], [0, -1, v]]) { const q = i ? [P(a, i, -1), P(b, i, -1), P(b, i, 1), P(a, i, 1)] : [P(a, -1, j), P(b, -1, j), P(b, 1, j), P(a, 1, j)]; quad(B, q, [[0, 0], [0, L], [w, L], [w, 0]], col, mid, o.map(k => k * (i || j))); } for (const [e, s] of [[a, -1], [b, 1]]) quad(B, [P(e, -1, -1), P(e, 1, -1), P(e, 1, 1), P(e, -1, 1)], [[0, 0], [w, 0], [w, w], [0, w]], col, mid, t.map(k => k * s)); };
+export const beam = (B, a, b, w, col, mid, d = w) => { const t = unit(sub(b, a)), L = Math.hypot(...sub(b, a)), u = unit(Math.abs(t[1]) > .9 ? cross(t, [0, 0, 1]) : cross(t, [0, 1, 0])), v = cross(t, u), P = (e, i, j) => V3(V3(e, u, i * w / 2), v, j * d / 2); for (const [i, j, o] of [[1, 0, u], [-1, 0, u], [0, 1, v], [0, -1, v]]) { const q = i ? [P(a, i, -1), P(b, i, -1), P(b, i, 1), P(a, i, 1)] : [P(a, -1, j), P(b, -1, j), P(b, 1, j), P(a, 1, j)]; quad(B, q, [[0, 0], [0, L], [w, L], [w, 0]], col, mid, o.map(k => k * (i || j))); } for (const [e, s] of [[a, -1], [b, 1]]) quad(B, [P(e, -1, -1), P(e, 1, -1), P(e, 1, 1), P(e, -1, 1)], [[0, 0], [w, 0], [w, w], [0, w]], col, mid, t.map(k => k * s)); };
 // 円盤（下から見上げても塞がっている）
-const drum = (B, x, y, z, r1, r2, h, col, mid, s = 24) => { B.cyl(x, y, z, r1, r2, h, col, mid, s); for (let i = 0; i < s; i++) { const a = i / s * TAU, b = (i + 1) / s * TAU; quad(B, [[x, y, z], [x + Math.sin(a) * r1, y, z + Math.cos(a) * r1], [x + Math.sin(b) * r1, y, z + Math.cos(b) * r1]], [[0, 0], [r1, 0], [0, r1]], col, mid, [0, -1, 0]); } };
-const ball = (B, x, y, z, r, col, mid, s = 10) => { for (let j = 0; j < s / 2; j++) for (let i = 0; i < s; i++) { const q = (u, v) => { const a = u / s * TAU, b = v / (s / 2) * Math.PI; return [x + Math.sin(b) * Math.sin(a) * r, y + Math.cos(b) * r, z + Math.sin(b) * Math.cos(a) * r]; }, p = j === 0 ? [q(i, 0), q(i, 1), q(i + 1, 1)] : j === s / 2 - 1 ? [q(i, j), q(i, j + 1), q(i + 1, j)] : [q(i, j), q(i, j + 1), q(i + 1, j + 1), q(i + 1, j)]; quad(B, p, p.map(e => [e[0], e[1]]), col, mid, sub(V3(p[0], p[2]), [2 * x, 2 * y, 2 * z])); } };
+export const drum = (B, x, y, z, r1, r2, h, col, mid, s = 24) => { B.cyl(x, y, z, r1, r2, h, col, mid, s); for (let i = 0; i < s; i++) { const a = i / s * TAU, b = (i + 1) / s * TAU; quad(B, [[x, y, z], [x + Math.sin(a) * r1, y, z + Math.cos(a) * r1], [x + Math.sin(b) * r1, y, z + Math.cos(b) * r1]], [[0, 0], [r1, 0], [0, r1]], col, mid, [0, -1, 0]); } };
+export const ball = (B, x, y, z, r, col, mid, s = 10) => { for (let j = 0; j < s / 2; j++) for (let i = 0; i < s; i++) { const q = (u, v) => { const a = u / s * TAU, b = v / (s / 2) * Math.PI; return [x + Math.sin(b) * Math.sin(a) * r, y + Math.cos(b) * r, z + Math.sin(b) * Math.cos(a) * r]; }, p = j === 0 ? [q(i, 0), q(i, 1), q(i + 1, 1)] : j === s / 2 - 1 ? [q(i, j), q(i, j + 1), q(i + 1, j)] : [q(i, j), q(i, j + 1), q(i + 1, j + 1), q(i + 1, j)]; quad(B, p, p.map(e => [e[0], e[1]]), col, mid, sub(V3(p[0], p[2]), [2 * x, 2 * y, 2 * z])); } };
 // 輪郭を厚みのある板にする
-const plate = (B, shape, z, d, col, mid) => { const g = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false, curveSegments: 14 }), p = g.attributes.position, c = srgb(col); for (let i = 0; i < p.count; i += 3) { const q = [0, 1, 2].map(k => [p.getX(i + k), p.getY(i + k), p.getZ(i + k) + z]); B.face(q, q.map(e => [e[0] + e[2], e[1]]), c, mid); } g.dispose(); };
-const poly = pts => { const s = new THREE.Shape(); pts.forEach((p, i) => i ? p.length === 2 ? s.lineTo(...p) : s.quadraticCurveTo(...p) : s.moveTo(...p)); return s; };
+export const plate = (B, shape, z, d, col, mid) => { const g = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false, curveSegments: 14 }), p = g.attributes.position, c = srgb(col); for (let i = 0; i < p.count; i += 3) { const q = [0, 1, 2].map(k => [p.getX(i + k), p.getY(i + k), p.getZ(i + k) + z]); B.face(q, q.map(e => [e[0] + e[2], e[1]]), c, mid); } g.dispose(); };
+export const poly = pts => { const s = new THREE.Shape(); pts.forEach((p, i) => i ? p.length === 2 ? s.lineTo(...p) : s.quadraticCurveTo(...p) : s.moveTo(...p)); return s; };
 const oval = (S, x, y, a, b) => { const p = new S(); p.absellipse(x, y, a, b, 0, TAU, false, 0); return p; };
 
 // ===== 観覧車 =====
@@ -35,15 +35,15 @@ export class Wheel {
   constructor(cx, cz) { this.cx = cx; this.cz = cz; this.R = 6; this.hang = 1.05; this.deck = .62; this.hub = Y + this.deck + this.hang + this.R; this.N = 10; this.a = .2; this.om = 0; this.max = .072; this.dec = .03; this.wait = null; this.busy = null; this.g = []; }
   spot(i) { const a = this.a + i / this.N * TAU; return [this.cx + Math.sin(a) * this.R, this.hub - Math.cos(a) * this.R]; }
   init(scene, Builder, M, mat) {
-    const { R, N } = this, B = new Builder(); B.at(0, 0, 0); B.soft = true; const white = 0xdcdcd6, red = 0xb8463a;
+    const { R, N } = this, B = new Builder(), D = new Builder(); B.at(0, 0, 0); B.soft = true; D.at(0, 0, 0); D.soft = true; const white = 0xdcdcd6, red = 0xb8463a;
     for (const z of [.53, -.53]) { for (const [r, n, w, c] of [[R, 50, .10, red], [R * .84, 40, .06, white], [R * .34, 20, .06, white]]) for (let i = 0; i < n; i++) { const p = a => [Math.sin(a) * r, Math.cos(a) * r, z]; beam(B, p(i / n * TAU), p((i + 1) / n * TAU), w, c, M.lacquer, .06); }
       for (let i = 0; i < N; i++) { const a = i / N * TAU, b = (i + .5) / N * TAU, c = (i + 1) / N * TAU; beam(B, [0, 0, z * .9], [Math.sin(a) * R, -Math.cos(a) * R, z], .07, white, M.lacquer); for (const e of [a, c]) beam(B, [Math.sin(e) * R * .84, -Math.cos(e) * R * .84, z], [Math.sin(b) * R, -Math.cos(b) * R, z], .035, white, M.lacquer); }
-      for (let i = 0; i < 60; i++) { const a = i / 60 * TAU; ball(B, Math.sin(a) * R, Math.cos(a) * R, z + Math.sign(z) * .06, .045, [0xffd79a, 0xffb0a0, 0xbfe0ff][i % 3], M.lamp, 6); } }
+      for (let i = 0; i < 60; i += park.q.bulb) { const a = i / 60 * TAU; ball(D, Math.sin(a) * R, Math.cos(a) * R, z + Math.sign(z) * .06, .045, [0xffd79a, 0xffb0a0, 0xbfe0ff][i % 3], M.lamp, 6); } }
     for (let i = 0; i < N; i++) { const a = i / N * TAU; beam(B, [Math.sin(a) * R, -Math.cos(a) * R, -.56], [Math.sin(a) * R, -Math.cos(a) * R, .56], .05, 0x5c6165, M.metal); }
     for (let i = 0; i < 20; i++) { const a = i / 20 * TAU, b = (i + 1) / 20 * TAU, q = (t, r, z) => [Math.sin(t) * r, Math.cos(t) * r, z]; quad(B, [q(a, .34, -.62), q(b, .34, -.62), q(b, .34, .62), q(a, .34, .62)], [[0, 0], [.1, 0], [.1, 1], [0, 1]], red, M.lacquer, q(a, 1, 0)); for (const s of [1, -1]) quad(B, [[0, 0, s * .62], q(a, .34, s * .62), q(b, .34, s * .62)], [[0, 0], [.1, 0], [0, .1]], red, M.lacquer, [0, 0, s]); }
     // 中心の飾り：猫の顔
     for (const s of [1, -1]) { for (const e of [1, -1]) { quad(B, [[e * .10, .30, s * .63], [e * .33, .10, s * .63], [e * .33, .52, s * .63]], [[0, 0], [.1, 0], [0, .1]], red, M.lacquer, [0, 0, s]); ball(B, e * .13, .06, s * .63, .045, 0xffd27a, M.lamp, 8); } ball(B, 0, -.05, s * .63, .035, 0x2a2624, M.lacquer, 8); }
-    this.rotor = B.mesh(mat); this.rotor.position.set(this.cx, this.hub, this.cz); scene.add(this.rotor);
+    this.rotor = B.mesh(mat); this.rotor.position.set(this.cx, this.hub, this.cz); scene.add(this.rotor); { const d = D.mesh(mat); d.castShadow = park.q.shadow; this.rotor.add(d); park.deco.push({ m: d, x: this.cx, y: this.hub, z: this.cz, r: R }); }
     const cols = [0xb8463a, 0xd3a03c, 0x5b8a68, 0x3f79ad, 0xc27a86];
     for (let i = 0; i < N; i++) { const G = new Builder(), c = cols[i % 5], f = -this.hang; G.at(0, 0, 0); G.soft = true;
       G.box(0, f - .07, 0, .94, .04, .80, c, M.lacquer); G.box(0, f - .03, 0, .90, .03, .78, 0xb9a888, M.cloth);
@@ -62,8 +62,8 @@ export class Wheel {
 }
 // 乗り物に運ばれる：体も、地面に固定していた足の位置も、いっしょに動かす
 const carry = (a, x, y, z) => { a.pos.x += x; a.pos.y += y; a.pos.z += z; for (const l of [a.plant, a.lift]) for (const p of l) { p.x += x; p.z += z; } if (a.s.tw) for (const p of a.s.tw) { p.x += x; p.y += y; p.z += z; } a.v.group.position.set(a.pos.x, a.pos.y + a.hop, a.pos.z); };
-const calm = a => { a.path = a.resume = a.face = a.after = a.steps = a.back = null; a.queue = []; a.reach = null; a.exact = false; a.replan = false; a.tg = null; };
-const free = a => { if (a.goal) { a.goal.by = null; if (a.goal.src) a.goal.src.by = null; } };
+export const calm = a => { a.path = a.resume = a.face = a.after = a.steps = a.back = null; a.queue = []; a.reach = null; a.exact = false; a.replan = false; a.tg = null; };
+export const free = a => { if (a.goal) { a.goal.by = null; if (a.goal.src) a.goal.src.by = null; } };
 const span = (p, q) => ({ x0: Math.max(p.x0, q.x0), x1: Math.min(p.x1, q.x1), z0: Math.min(p.z0, q.z0), z1: Math.max(p.z1, q.z1), y: q.y, type: 'deck', small: 1, links: [], gnd: [] });
 
 // 観覧車に乗る：乗り場で待つ → 止まったゴンドラへ歩いて乗りこむ → 一、二周 → 反対側へ降りる
@@ -103,7 +103,10 @@ export class SlideRide {
 }
 
 // ===== 建てる =====
-export function buildPark({ scene, Builder, M, bld, plat, poi, dish, lamps, greens }) {
+// 園内は細かい区画ごとに形を分け、画面に入らない区画は描かない。飾り(det)は、画質によって遠くで省き、影も落とさない。flat は線路など、影のいらない平らな物
+const zones = Builder => { const m = new Map(), f = (x, z) => { const k = Math.floor(x / 20) + ',' + Math.floor(z / 20); if (!m.has(k)) m.set(k, new Builder()); const b = Object.create(m.get(k)); b.T = new THREE.Matrix4(); b.N = new THREE.Matrix3(); return b.at(0, 0, 0); }; f.m = m; return f; };
+export function buildPark({ scene, Builder, M, plat, poi, dish, lamps, greens }) {
+  const bld = zones(Builder), det = zones(Builder), flat = zones(Builder);
   const pp = (type, x, z, o = {}) => poi(type, x, z, { park: 1, ...o }), at = (x, z, ry = 0) => bld(x, z).at(x, Y, z, ry), anim = [];
   const wood = 0x9a7750, dark = 0x5a4632, plush = 0xd2c4ab, sisal = 0xb99a6b, cream = 0xe8dcc4;
 
@@ -118,7 +121,7 @@ export function buildPark({ scene, Builder, M, bld, plat, poi, dish, lamps, gree
 
   // --- 広場をかこむ電球の飾り ---
   { const P = []; for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * TAU, x = PARK.cx + Math.sin(a) * 6.3, z = PARK.cz + Math.cos(a) * 6.3, B = at(x, z); B.cyl(0, -.3, 0, .06, .045, 3.6, 0x4a5256, M.metal, 10); B.soft = true; ball(B, 0, 3.36, 0, .09, 0xffd79a, M.lamp, 10); P.push([x, Y + 3.25, z]); if (i % 2) lamps.push([x, Y + 2.9, z, .8]); }
-    const B = bld(PARK.cx, PARK.cz).at(0, 0, 0); B.soft = true; const line = (a, b, sag) => { const n = Math.max(6, Math.round(Math.hypot(a[0] - b[0], a[2] - b[2]) / .55)), q = t => [lerp(a[0], b[0], t), lerp(a[1], b[1], t) - Math.sin(t * Math.PI) * sag, lerp(a[2], b[2], t)]; for (let i = 0; i < n; i++) { beam(B, q(i / n), q((i + 1) / n), .014, 0x23272a, 0); if (i) { const p = q(i / n); ball(B, p[0], p[1] - .06, p[2], .045, [0xffd79a, 0xffc37a, 0xffb0a0, 0xcfe6ff][i % 4], M.lamp, 6); } } };
+    const B = det(PARK.cx, PARK.cz).at(0, 0, 0); B.soft = true; const line = (a, b, sag) => { const n = Math.max(6, Math.round(Math.hypot(a[0] - b[0], a[2] - b[2]) / .55)), q = t => [lerp(a[0], b[0], t), lerp(a[1], b[1], t) - Math.sin(t * Math.PI) * sag, lerp(a[2], b[2], t)]; for (let i = 0; i < n; i++) { beam(B, q(i / n), q((i + 1) / n), .014, 0x23272a, 0); if (i) { const p = q(i / n); ball(B, p[0], p[1] - .06, p[2], .045, [0xffd79a, 0xffc37a, 0xffb0a0, 0xcfe6ff][i % 4], M.lamp, 6); } } };
     P.forEach((p, i) => line(p, P[(i + 1) % 8], .45)); for (const [i, s] of [[0, 1], [7, -1]]) line(P[i], [PARK.cx + s * 2.7, Y + 3.5, 107.6], .4); }
 
   // --- らせんに登る足場（キャットタワーとすべり台の塔） ---
@@ -191,6 +194,15 @@ export function buildPark({ scene, Builder, M, bld, plat, poi, dish, lamps, gree
 
   // --- 食事と水、植えこみ ---
   dish('food', 88.6, 90.6, 0, 0xb8463a, false, { park: 1 }); dish('water', 89.2, 90.6, 0, 0x3f6f9c, true, { park: 1 }); pp('grass', 94.4, 90.2); pp('sun', 107, 90.4); pp('sniff', 77.4, 91.2); pp('social', 91, 99); pp('grass', 108.6, 100.8);
-  for (const [x, z, k, s, h] of [[75.6, 80.2, 0, .72, .245], [75.4, 92.4, 1, .62, .245], [76.2, 105.2, 2, .66, .245], [112.8, 80.6, 1, .7, .245], [112.6, 104.4, 0, .66, .245], [92.6, 79.4, 2, .6, .245]]) greens.push([x, z, k, s, h]); for (let i = 0; i < 26; i++) { const e = i < 9 ? [77.5 + i * 1.12, 106] : i < 17 ? [95.2 + (i - 9) * 1.2, 106] : i < 22 ? [113.2, 91 + (i - 17) * 2.2] : [74.9, 95 + (i - 22) * 2.2]; greens.push([...e, 7 + i % 2, .72 + (i * 37 % 10) * .03, 0]); }
-  park.finish = mat => { park.wheel.init(scene, Builder, M, mat); const f = anim.map(k => k(mat)); park.update = (dt, t) => { park.wheel.update(Math.min(dt, .1), t); for (const k of f) k(t); }; };
+  for (const [x, z, k, s, h] of [[74.7, 80.2, 0, .72, .245], [74.6, 92.4, 1, .62, .245], [74.7, 105.8, 2, .66, .245], [112.8, 80.6, 1, .7, .245], [112.6, 104.4, 0, .66, .245], [96.2, 79.4, 2, .6, .245]]) greens.push([x, z, k, s, h]); for (let i = 0; i < 26; i++) { const e = i < 9 ? [77.5 + i * 1.12, 106] : i < 17 ? [95.2 + (i - 9) * 1.2, 106] : i < 22 ? [113.2, 91 + (i - 17) * 2.2] : [74.7, 95 + (i - 22) * 2.2]; greens.push([...e, 7 + i % 2, .72 + (i * 37 % 10) * .03, 0]); }
+  park.deco = [];
+  park.finish = mat => {
+    for (const b of bld.m.values()) scene.add(b.mesh(mat)); for (const b of flat.m.values()) { const m = b.mesh(mat); m.castShadow = false; scene.add(m); }
+    for (const b of det.m.values()) { const m = b.mesh(mat); m.castShadow = park.q.shadow; scene.add(m); m.geometry.computeBoundingSphere(); const s = m.geometry.boundingSphere; park.deco.push({ m, x: s.center.x, y: s.center.y, z: s.center.z, r: s.radius }); }
+    park.wheel.init(scene, Builder, M, mat); const f = anim.map(k => k(mat)), W = park.wheel; for (const k of park.more) k.init(mat); let n = 0;
+    // view：{ cam, seen(x, y, z, r) }。見えていない間は動きを省く。猫が乗っている時と待っている時は、止めない
+    park.update = (dt, t, view, agents) => { const on = (x, y, z, r) => !view || view.seen(x, y, z, r);
+      if (W.wait || W.busy || W.g.some(g => g.rider) || on(W.cx, W.hub, W.cz, 8)) W.update(Math.min(dt, .1), t); if (on(81, Y + 3, 97.5, 5)) for (const k of f) k(t); for (const k of park.more) k.update(Math.min(dt, .1), t, on, agents);
+      if (view && n++ % 12 === 0) { const far = park.lite ? Math.min(park.q.far, 70) : park.q.far; for (const d of park.deco) d.m.visible = far === Infinity || Math.hypot(d.x - view.cam.x, d.y - view.cam.y, d.z - view.cam.z) - d.r < far; } }; };
+  return { scene, Builder, M, bld, det, flat, at, pp, plat, dish, lamps, greens };
 }

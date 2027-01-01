@@ -1,0 +1,34 @@
+// 空中回廊：キャットタワー・猫ハウスの屋上・すべり台の塔を、高さ約4mの橋と透明なトンネルでつなぐ
+import * as THREE from 'three';
+import { PARK } from './terrain.js';
+import { clamp } from './util.js';
+import { park, quad, beam, drum, ball } from './park.js';
+const Y = PARK.y;
+// 橋 [x0, z0, x1, z1, 高さ]（幅 .56）と、休める台 [x0, z0, x1, z1, 高さ]。少しずつ高さを変えて、タワーの8段目からすべり台の12段目へ渡る
+export const WALK = [[79.3, 95.95, 79.3, 91.12, 3.50], [79.82, 90.6, 82.98, 90.6, 3.74], [84.02, 90.6, 94.18, 90.6, 3.98], [95.22, 92.15, 99.2, 92.15, 4.06]];
+const PODS = [[78.8, 90.1, 79.8, 91.1, 3.62], [83, 90.1, 84, 91.1, 3.86], [83.15, 89.0, 83.85, 89.7, 4.46], [94.2, 90.1, 95.2, 92.5, 4.10]], ROOF = [82.4, 85.25, 84.6, 88.75, 5.12];
+const TUBE = [[1, 79.9, 82.9], [2, 86.4, 92.0]]; // 透明なトンネルにする区間 [橋の番号, x0, x1]
+
+export function buildWalkway({ scene, Builder, M, det, at, pp, plat }) {
+  const wood = 0x9a7750, dark = 0x5a4632, sisal = 0xb99a6b, red = 0xb8463a, cream = 0xe8dcc4, blue = 0x3f6f9c, dt = (x, z) => { const D = det(x, z).at(x, Y, z); D.soft = true; return D; }, P = [];
+  const leg = (x, z, y, c = blue) => { const B = at(x, z); B.cyl(0, -.3, 0, .085, .065, y + .22, c, M.lacquer, 14); B.cyl(0, 0, 0, .17, .15, .14, 0xa39d90, M.stone, 16); B.soft = true; for (const s of [1, -1]) for (const k of [1, 0]) beam(B, [0, y - .55, 0], k ? [s * .34, y - .1, 0] : [0, y - .1, s * .22], .05, c, M.lacquer); };
+  WALK.forEach(([x0, z0, x1, z1, y], n) => { const ns = x0 === x1, L = Math.hypot(x1 - x0, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, B = at(cx, cz, ns ? Math.PI / 2 : 0), tb = TUBE.find(t => t[0] === n); B.box(0, y - .09, 0, L, .07, .56, wood, M.wood); B.soft = true;
+    const m = Math.round(L / .22); for (let i = 0; i < m; i++) B.box((i + .5) / m * L - L / 2, y - .02, 0, L / m - .025, .02, .60, i % 3 ? 0xa88458 : 0x8b6a48, M.wood); for (const s of [1, -1]) B.box(0, y - .12, s * .27, L, .07, .05, dark, M.wood);
+    // ロープの手すり（透明なトンネルの区間をのぞく）
+    const seg = tb ? [[x0, tb[1]], [tb[2], x1]].map(e => [e[0] - cx, e[1] - cx]).filter(e => e[1] - e[0] > .5) : [[-L / 2, L / 2]]; for (const [a, b] of seg) for (const s of [1, -1]) { const k = Math.max(1, Math.round((b - a) / 1.2)), w = (b - a) / k; for (let i = 0; i <= k; i++) { B.box(a + i * w, y, s * .29, .045, .40, .045, red, M.lacquer); ball(B, a + i * w, y + .42, s * .29, .035, cream, M.lacquer, 8); } for (let i = 0; i < k; i++) for (const h of [.36, .20]) for (let j = 0; j < 4; j++) { const q = t => [a + (i + t) * w, y + h - .05 * Math.sin(t * Math.PI), s * .29]; beam(B, q(j / 4), q((j + 1) / 4), .02, sisal, M.rope); } }
+    P.push(ns ? plat(cx - .28, Math.min(z0, z1), cx + .28, Math.max(z0, z1), Y + y, 'deck') : plat(x0, cz - .28, x1, cz + .28, Y + y, 'deck')); });
+  const Q = PODS.map(([x0, z0, x1, z1, y], i) => { const w = x1 - x0, d = z1 - z0, B = at((x0 + x1) / 2, (z0 + z1) / 2); B.box(0, y - .09, 0, w, .07, d, wood, M.wood); B.soft = true; B.box(0, y - .02, 0, w + .04, .02, d + .04, [0xc3a78c, 0xa9b0a6, 0xd2c4ab, 0xa9b0a6][i], M.cloth); B.box(0, y - .13, 0, w + .02, .05, d + .02, dark, M.wood); return plat(x0, z0, x1, z1, Y + y, 'tier', i === 3 ? {} : { small: 1 }); });
+  for (const [x, z, y] of [[79.3, 93.6, 3.5], [79.3, 90.6, 3.62], [82.0, 90.6, 3.74], [85.2, 90.6, 3.98], [87.2, 90.6, 3.98], [90.1, 90.6, 3.98], [94.7, 90.5, 4.1], [94.7, 92.1, 4.1], [97.6, 92.15, 4.06]]) leg(x, z, y); { const B = at(83.5, 89.35); B.soft = true; for (const s of [1, -1]) beam(B, [s * .2, 4.34, -.3], [s * .2, 3.9, -.84], .06, dark, M.wood); beam(B, [0, 4.36, .3], [0, 3.8, .9], .06, dark, M.wood); }
+
+  // --- 猫ハウスの屋上の見はり台 ---
+  { const [x0, z0, x1, z1, y] = ROOF, w = x1 - x0, d = z1 - z0, B = at((x0 + x1) / 2, (z0 + z1) / 2); B.box(0, y - .08, 0, w, .08, d, 0xa88458, M.wood); B.soft = true; for (const s of [1, -1]) { for (const k of [1, 0, -1]) B.box(s * (w / 2 - .1), y - .95, k * (d / 2 - .55), .09, .9, .09, dark, M.wood); for (let i = 0; i <= 5; i++) B.box(s * (w / 2 - .03), y, (i / 5 - .5) * (d - .1), .05, .30, .05, red, M.lacquer); B.box(s * (w / 2 - .03), y + .28, 0, .06, .04, d, cream, M.lacquer); } B.box(0, y + .28, -d / 2 + .03, w, .04, .06, cream, M.lacquer); for (let i = 1; i < 4; i++) B.box((i / 4 - .5) * w, y, -d / 2 + .03, .05, .30, .05, red, M.lacquer);
+    drum(B, -.5, y, -.7, .42, .40, .09, blue, M.cloth, 26); drum(B, .52, y, .1, .38, .36, .09, 0xd3a03c, M.cloth, 26); { const c = [.72, y + 1.55, -1.45]; beam(B, [c[0], y, c[2]], c, .04, 0x5c6165, M.metal); for (let i = 0; i < 5; i++) { const q = (t, k) => [c[0] - .02 - t * .62, c[1] - .06 - k * .22 + Math.sin(t * 5) * .03 * t, c[2] + Math.sin(t * 4) * .07 * t]; for (const e of [1, -1]) quad(B, [q(i / 5, 0), q((i + 1) / 5, 0), q((i + 1) / 5, 1), q(i / 5, 1)], [[0, 0], [.1, 0], [.1, .2], [0, .2]], i % 2 ? cream : red, M.cloth, [0, 0, e]); } ball(B, ...c, .05, 0xd3a03c, M.metal, 10); }
+    const r = plat(x0 + .06, z0 + .06, x1 - .06, z1, Y + y, 'deck'), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; pp('sun', cx - .5, cz - .7, { plat: r, yaw: .6 }); pp('bed', cx + .52, cz + .1, { plat: r }); pp('high', cx - .4, cz + 1.3, { plat: r, yaw: 0 }); pp('look', cx + .5, cz + 1.3, { plat: r, yaw: .3 }); }
+
+  // --- 透明なトンネル ---
+  { const G = new Builder(); G.at(0, Y, 90.6); const n = 12, W = .33, H = .64, pt = i => { const a = i / n * Math.PI; return [-Math.cos(a) * W, Math.sin(a) ** .8 * H]; }; for (const [k, a, b] of TUBE) { const y = WALK[k][4], m = Math.round((b - a) / .8), e = (b - a) / m; for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const p = pt(i), q = pt(i + 1), x0 = a + j * e, x1 = x0 + e; quad(G, [[x0, y + p[1], p[0]], [x1, y + p[1], p[0]], [x1, y + q[1], q[0]], [x0, y + q[1], q[0]]], [[x0, i * .1], [x1, i * .1], [x1, i * .1 + .1], [x0, i * .1 + .1]], 0xe6f2f5, 0, [0, p[1] + q[1], (p[0] + q[0]) * 2]); }
+      for (let j = 0; j <= m; j++) { const x = a + j * e, end = j === 0 || j === m, D = end ? at(x, 90.6) : dt(x, 90.6); D.soft = true; for (let i = 0; i < n; i++) { const p = pt(i), q = pt(i + 1); beam(D, [0, y + p[1] * 1.01, p[0] * 1.02], [0, y + q[1] * 1.01, q[0] * 1.02], end ? .055 : .024, end ? red : 0xd9dee0, end ? M.lacquer : M.metal); } } }
+    const mat = park.stdMat({ vertexColors: true, roughness: .12, transparent: true, depthWrite: false, side: THREE.DoubleSide }, { key: 'tube', end: '{float fr=pow(1.-abs(dot(normalize(vViewPosition),normal)),2.5);outgoingLight=outgoingLight*.35+uSky*(.25+.9*fr);diffuseColor.a=.07+.42*fr;}' }); const m = G.mesh(mat); m.castShadow = false; m.renderOrder = 3; scene.add(m); }
+
+  pp('high', 79.3, 90.6, { plat: Q[0], yaw: .5 }); pp('look', 83.5, 90.6, { plat: Q[1], yaw: 0 }); pp('sun', 94.7, 90.8, { plat: Q[3], yaw: 2.6 }); pp('look', 94.7, 92.0, { plat: Q[3], yaw: .3 }); pp('look', 97.2, 92.15, { plat: P[3], yaw: .2 }); pp('high', 79.3, 93.2, { plat: P[0], yaw: 1.4 }); park.pois.walk = pp('look', 89.4, 90.6, { plat: P[2], yaw: .1 }); pp('sun', 87.0, 90.6, { plat: P[2], yaw: 1.2 }); park.at.walk = Q[0];
+}
