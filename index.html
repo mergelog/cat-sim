@@ -23,7 +23,8 @@ button,select{font:inherit;color:inherit;border:0;background:none;cursor:pointer
 .ser{font-family:"Zen Old Mincho","Hiragino Mincho ProN","Yu Mincho",serif}
 #ui{position:fixed;inset:0;pointer-events:none;transition:opacity .5s;text-shadow:0 1px 3px rgba(0,0,0,.55),0 0 18px rgba(0,0,0,.35)}
 #ui>*{pointer-events:auto}
-.bare #ui{opacity:0}.bare #ui *{pointer-events:none}
+#shade,#top,#hint,#bar{transition:opacity .5s}
+.bare #ui>:not(#cap){opacity:0}.bare #ui *{pointer-events:none!important}
 #shade{position:absolute;inset:auto 0 0;height:250px;background:linear-gradient(transparent,rgba(8,10,6,.62));pointer-events:none!important}
 #cap{position:absolute;left:28px;bottom:262px;max-width:min(620px,calc(100vw - 32px));pointer-events:none!important}
 #cap p{margin:0}
@@ -32,7 +33,7 @@ button,select{font:inherit;color:inherit;border:0;background:none;cursor:pointer
 #act{font-size:19px;font-weight:500}
 #cap small{display:block;font-size:13px;opacity:.88}
 #bar{position:absolute;left:276px;right:0;bottom:0;padding:10px 16px 14px 4px}
-#map{position:absolute;left:16px;bottom:16px;width:252px;height:226px;border-radius:14px;overflow:hidden;box-shadow:0 0 0 3px rgba(246,243,234,.92),0 6px 22px rgba(0,0,0,.45);background:#cfe3c6;text-shadow:none;z-index:2;transition:width .3s,height .3s}
+#map{position:absolute;left:16px;bottom:16px;width:252px;height:226px;border-radius:14px;overflow:hidden;box-shadow:0 0 0 3px rgba(246,243,234,.92),0 6px 22px rgba(0,0,0,.45);background:#cfe3c6;text-shadow:none;z-index:2;transition:width .3s,height .3s,opacity .5s}
 #map canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 #map .z{position:absolute;right:6px;top:6px;display:grid;gap:4px}
 #map button{width:36px;height:36px;border-radius:9px;background:rgba(255,255,255,.94);color:#2c3126;font-weight:700;font-size:18px;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.3)}
@@ -85,6 +86,9 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:#ffd98a}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 #countGo:disabled{opacity:.45;cursor:default}
 @media(max-width:760px){.nomap #cap{left:16px;bottom:148px}.nomap #bar{left:0}#map.min{bottom:96px;left:10px;width:104px;height:44px}}
+/* 表示を消した時は、猫の名前だけを左下に残す */
+.bare #ui #cap{left:28px;right:auto;bottom:24px}.bare #cap>:not(#who){display:none!important}#who{transition:opacity .5s}.bare #who{margin:0;opacity:.2}
+@media(max-width:760px){.bare #ui #cap{left:16px;bottom:16px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
 </head>
