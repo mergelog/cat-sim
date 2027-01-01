@@ -76,7 +76,7 @@ export class CatSound {
       // 足：地面を離れていた足が、着いた
       for (let i = 0; i < 4; i++) { if (a.st[i] && !s.st[i] && D < 13 && a.moving && !a.lat) this.step(a, i); s.st[i] = a.st[i]; }
       // 跳ぶ・着く
-      const ph = J ? J.ph : null; if (ph !== s.jp) { if (D < 28) { if (ph === 'push' || (ph === 'fly' && s.jp === 'creep')) { A.play('step_' + surface(a.plat, a.pos.x, a.pos.z, a.pos.y), { at: { ...a.pos }, vol: .16, rate: .9, bus: 'foot', max: 16 }); if (!J.dn && D < 9 && R() < .10) this.say(a, 'trill'); } if (ph === 'touch') this.land(a, J.effort * (J.dn ? 1 : .6)); } s.jp = ph; }
+      const ph = J ? J.ph : null; if (ph !== s.jp) { if (D < 28) { if (ph === 'push') { A.play('step_' + surface(a.plat, a.pos.x, a.pos.z, a.pos.y), { at: { ...a.pos }, vol: .16, rate: .9, bus: 'foot', max: 16 }); if (!J.dn && D < 9 && R() < .10) this.say(a, 'trill'); } if (ph === 'touch') this.land(a, J.effort * (J.dn ? 1 : .6)); if (ph === 'land' && s.jp === 'touch') this.land(a, J.effort * (J.dn ? .45 : .3)); /* 前足のあと、少し遅れて後ろ足が着く */ } s.jp = ph; }
       // すべり台
       const r = a.ride, rp = r && r.free !== undefined ? r.ph : null; if (rp !== s.rp) { if (s.rp === 'fly' && !rp) { A.play('land_sand', { at: { ...a.pos }, vol: .5, bus: 'foot', ref: 1.6, max: 40 }); A.play('dig', { at: { ...a.pos }, vol: .22, bus: 'foot', ref: 1.4, delay: .05, max: 30 }); if (R() < .6) this.say(a, 'trill'); } s.rp = rp; }
       // しぐさの進み具合
