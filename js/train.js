@@ -25,7 +25,7 @@ export const TRACK = (() => {
 })();
 const LEN = 1.62, PITCH = 1.46, NC = 4, OFF = i => LEN + .74 + i * PITCH, TAIL = OFF(NC - 1) + .7, ZS = 63, FRONT = ZS + (OFF(0) + OFF(NC - 1)) / 2, XS = 76.6;
 // 猫との間合い。車体の箱（原点から見た後ろ端・前端・半幅・高さ）、列車が通る幅の半分、猫が待つ線までの距離、車列の前後のはみ出し
-const HULL = [[-.76, .93, .36, 1.06], ...Array.from({ length: NC }, (_, i) => [i === NC - 1 ? -.93 : -.66, .64, .46, .68])], WAY = .52, LINE = .95, NOSE = .14, REAR = TAIL + .25;
+const HULL = [[-.76, .93, .36, 1.06], ...Array.from({ length: NC }, (_, i) => [i === NC - 1 ? -.93 : -.66, .80, .46, .68])] /* 連結のすき間も、通れない所とみなす */, WAY = .52, LINE = .95, NOSE = .14, REAR = TAIL + .25;
 const TUN = [97, 104]; // 猫のトンネル（北の辺の、x の範囲）
 
 // 乗っている猫を、客車といっしょに運ぶ。向きも、地面に固定した足としっぽの位置も、いっしょに回す
@@ -57,7 +57,7 @@ export class Train {
   // 体の各部を [x, z, 高さ, 半径] で並べる。尾の先まで含める
   pts(a) { const L = [], c = Math.cos(a.yaw), s = Math.sin(a.yaw), y = a.pos.y + a.hop - Y, add = (q, r) => L.push([a.pos.x + q.x * c + q.z * s, a.pos.z - q.x * s + q.z * c, y + q.y, r]); for (const q of bodyPts(a)) add({ x: q[0], y: q[1], z: q[2] }, q[3]); if (a.solved) { for (const k of TIPS) add(a.s.p[BI[k]], .022); } else { const S = a.S; add({ x: 0, y: .2 * S, z: a.fa + .11 * S }, .03); add({ x: 0, y: .2 * S, z: -a.fb - .10 * S }, .03); add({ x: 0, y: .12 * S, z: -a.fb - .22 * S }, .03); } return L; }
   // いまの車体に、どれだけ食い込んでいるか。pad は余白。out があれば、車体の外へ出る向きも返す
-  bite(L, pad = 0, out = null) { let m = 0; const V = [this.loco, ...this.cars]; for (let i = 0; i < V.length; i++) { const o = V[i], [z0, z1, hw, h] = HULL[i], C = Math.cos(o.yaw), K = Math.sin(o.yaw); for (const [x, z, y, r] of L) { const dx = x - o.x, dz = z - o.z; if (dx * dx + dz * dz > 2.2 || y - r > h || y + r < .07) continue; const u = dx * C - dz * K, v = dx * K + dz * C, R = r + pad, d = Math.min(hw + R - Math.abs(u), z1 + R - v, v - z0 + R); if (d > m) { m = d; if (out) { const lat = d > hw + R - Math.abs(u) - 1e-6, g = lat ? Math.sign(u) || 1 : d > z1 + R - v - 1e-6 ? 1 : -1; out.d = d; out.x = (lat ? C : K) * g; out.z = (lat ? -K : C) * g; } } } } return m; }
+  bite(L, pad = 0, out = null) { let m = 0; const V = [this.loco, ...this.cars]; for (let i = 0; i < V.length; i++) { const o = V[i], [z0, z1, hw, h] = HULL[i], C = Math.cos(o.yaw), K = Math.sin(o.yaw); for (const [x, z, y, r] of L) { const dx = x - o.x, dz = z - o.z; if (dx * dx + dz * dz > 2.2 || y - r > h || y + r < .07) continue; const u = dx * C - dz * K, v = dx * K + dz * C, R = r + pad, d = Math.min(hw + R - Math.abs(u), z1 + R - v, v - z0 + R); if (d > m) { m = d; if (out) { const lat = d > hw + R - Math.abs(u) - 1e-6, g = lat ? Math.sign(u) || 1 : d > z1 + R - v - 1e-6 ? 1 : -1; out.d = d; out.i = i; out.x = (lat ? C : K) * g; out.z = (lat ? -K : C) * g; } } } } return m; }
   // 線路の近くにいる猫。乗っている猫と乗り降り中の猫は数えない
   around(agents) { const N = this.nearCats; N.length = 0; for (const a of agents || []) { a.onRail = false; if (a.ride?.kind === 'train' && a.ride.ph !== 'wait' || Math.abs(a.pos.y - Y) > .75) continue; const q = TRACK.near(a.pos.x, a.pos.z); if (!q || q.d > 4.2) continue; a.onRail = q.d < 1.2; if (!a.onRail) a.hurry = false; N.push([a, q]); } return N; }
   // これから歩く道が線路にかかる所を先読みする。[線に着くまでの道のり, 渡り終えるまでの道のり, 線路のどこか, いちばん近づく距離]
@@ -72,8 +72,8 @@ export class Train {
       if (!a.path || a.jump || a.plat) { if (close && q.d < 2.6 && !a.path && !a.lookAt && !a.ride && !a.gest.tags.includes('sleep')) this.gaze(a); else if (!close) this.calm(a); continue; }
       // 渡る前の猫：着く頃と渡り終える頃に、列車がそこにいるかを見くらべる
       const P = this.ahead(a, q, 2.4 + a.speed * 1.2); if (!P || P[3] > .72) { this.calm(a); continue; } const f = this.gapTo(P[2]), v = Math.max(a.speed, a.v0 * .8, .3), vt = Math.max(this.v, .25), t0 = P[0] / v, t1 = (P[1] + .3) / v + .4, T0 = (f - 1.0) / Math.max(this.v, this.max), T1 = (f + REAR + .7) / vt;
-      if (f < -REAR - .7 || t1 < T0 || t0 > T1) { this.calm(a); continue; } if (P[0] > .12 + a.speed * a.speed / 11) continue;
-      a.wait = Math.max(a.wait || 0, .3); this.gaze(a); this.sitDown(a, T1 - t0); }
+      if (f < -REAR - .7 || t1 < T0 || t0 > T1) { this.calm(a); continue; } if (P[0] > .28 + a.speed * a.speed / 12) continue; /* 止まりきれる所まで来たら、しっかり止まる */
+      a.wait = Math.max(a.wait || 0, .3); a.hard = true; this.gaze(a); this.sitDown(a, T1 - t0); }
     this.stuck = gap < 2.2 && this.v < .1 ? this.stuck + dt : 0; if (this.stuck > 1.2 && who && !(this.rang > 0)) { this.bell = 1; this.rang = 6; } this.rang = (this.rang || 0) - dt;
     return gap; }
   // 通りすぎる列車を目で追う
@@ -83,7 +83,7 @@ export class Train {
   sitDown(a, t) { if (a.sitN === this.lap) return; a.sitN = this.lap; if (t < 2.5 || a.duet || a.lit || a.cross || a.ride || a.r() > .45) return; a.resume = { path: a.path, v0: a.v0, mood: a.wk || '歩く', goal: a.goal, steps: a.steps, keep: true }; a.path = null; a.play(['すわる', '姿勢よくすわって見渡す', 'しっぽを立てて挨拶'][a.r() * 3 | 0], Math.min(t, 7) + a.r()); }
   // 線路から離れる。渡っている途中なら、そのまま急いで渡りきる
   leaveRail(a, q, dt) { if (a.jump || a.cross || a.ride && a.ride.kind !== 'train') return; if (a.out > 0 && a.path) { a.out -= dt; return; } a.railT = (a.railT || 0) + dt; if (a.railT < (a.railD ??= .15 + a.r() * .55)) return;
-    if (a.path && !a.lit && !a.duet && !a.plat) { const P = this.ahead(a, q, 2); if (P && P[1] < 1.9) { if (!a.hurry) { a.hurry = true; a.wait = Math.min(a.wait || 0, .05); if (a.pq) { a.pq = [a.seg('t', 7, 3, 2.5)]; a.pc = null; } else a.v0 = Math.max(a.v0, 1.2 * a.S); } a.railT = 0; a.out = 1.2; return; } }
+    if (a.path && !a.lit && !a.duet && !a.plat) { const P = this.ahead(a, q, 2), f = this.gapTo(q.s) - NOSE; /* 先頭がまだ来ていなくて、余裕をもって渡りきれる時だけ */ if (P && P[1] < 1.9 && f > .7 && (P[1] + .3) / Math.max(a.speed, 1.2) < (f - .4) / Math.max(this.v, .25)) { if (!a.hurry) { a.hurry = true; a.wait = Math.min(a.wait || 0, .05); if (a.pq) { a.pq = [a.seg('t', 7, 3, 2.5)]; a.pc = null; } else a.v0 = Math.max(a.v0, 1.2 * a.S); } a.railT = 0; a.out = 1.2; return; } }
     if (a.duet) a.endDuet(); if (a.lit) a.endLight(); const T = this.haven(a, q); a.railD = null; a.hurry = false; if (!T) { a.railT = 0; return; } const G = a.goal; if (G) { G.by = null; if (G.src) G.src.by = null; } a.path = a.resume = a.face = a.after = a.steps = a.back = null; a.queue = []; a.reach = null; a.exact = a.replan = false; a._last = null; a.goal = { type: 'look', x: T[0], z: T[1], plat: a.plat, yaw: Math.atan2(TRACK.pos(q.s)[0] - T[0], TRACK.pos(q.s)[1] - T[1]) }; a.go4([T], '歩く', 1.15 * a.S); a.pauseAt = 99; a.out = 4; a.railT = 0; }
   // 逃げ先：いまいる側の、すぐ横。ふさがっていれば、前後へずらすか反対側
   haven(a, q) { const sd = q.u < 0 ? -1 : 1; if (a.plat) { if (a.plat !== this.east && a.plat !== this.west) return null; const p = a.plat, s = a.pos.x > XS ? 1 : -1, x = clamp(XS + s * (1.05 + a.r() * .5), p.x0 + .2, p.x1 - .2), z = clamp(a.pos.z + (a.r() - .5) * .5, p.z0 + .3, p.z1 - .3); return [x, z]; }
@@ -93,7 +93,7 @@ export class Train {
   // m だけ進む。猫の体に近づきすぎる車体があれば、その手前で止まる
   advance(m) { const N = this.nearCats.filter(([a, q]) => q.d < 1.7).map(([a]) => this.pts(a)), b = N.map(L => this.bite(L, .03)); this.s += m; this.gone += m; this.place(); if (N.some((L, i) => { const c = this.bite(L, .03); return c > 0 && c > b[i] + 1e-4; })) { this.s -= m; this.gone -= m; this.place(); this.v = 0; return 0; } return m; }
   // 猫が動いたあとの仕上げ：車体に触れた体を、外へずらす
-  guard() { for (const [a] of this.nearCats) { if (a.ride?.kind === 'train' && a.ride.ph !== 'wait') continue; const o = {}; for (let k = 0; k < 8; k++) { if (this.bite(this.pts(a), .004, o) <= 0) break; const d = Math.min(o.d + .002, .25); shift(a, o.x * d, o.z * d, o.x * d, o.z * d); a.v.group.position.x = a.pos.x; a.v.group.position.z = a.pos.z; } } }
+  guard() { for (const [a] of this.nearCats) { if (a.ride?.kind === 'train' && a.ride.ph !== 'wait') continue; const o = {}; for (let k = 0; k < 8; k++) { if (this.bite(this.pts(a), .004, o) <= 0) break; const d = Math.min(o.d + .002, .25); if (k > 2) { const V = o.i ? this.cars[o.i - 1] : this.loco, C = Math.cos(V.yaw), K = Math.sin(V.yaw), g = (a.pos.x - V.x) * C - (a.pos.z - V.z) * K < 0 ? -1 : 1; o.x = C * g; o.z = -K * g; } /* 行き場がなければ、横へ出す */ shift(a, o.x * d, o.z * d, o.x * d, o.z * d); a.v.group.position.x = a.pos.x; a.v.group.position.z = a.pos.z; } } }
   update(dt, t, on, agents) {
     const C = this.cars; this.agents = agents; this.bell = 0; this.eye.set(C[0].x, Y + .45, C[0].z); this.unfan(dt); this.hold = Math.max(0, this.hold - dt);
     if (this.st === 'stop') { this.v = 0; this.t += dt; let go = this.t > 7;
